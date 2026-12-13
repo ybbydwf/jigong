@@ -1,11 +1,12 @@
 <template>
   <view class="page">
     <view class="topbar">
-      <view class="nav-btn" @tap="prevMonth"><text class="nav-text">‹</text></view>
-      <text class="month-text">{{ month }}</text>
-      <view class="nav-btn" @tap="nextMonth"><text class="nav-text">›</text></view>
-      <view class="share-btn" @tap="shareText">
-        <text class="share-text">分享</text>
+      <view class="range-btn" @tap="openRange">
+        <text class="range-text">{{ rangeText }}</text>
+        <text class="range-arrow">▾</text>
+      </view>
+      <view class="download-btn" @tap="openDownload">
+        <text class="download-text">{{ busy ? '下载中' : '下载' }}</text>
       </view>
     </view>
 
@@ -17,74 +18,87 @@
     </view>
 
     <view class="att-wrap">
-      <view class="att-name-col">
-        <view class="att-name-cell att-head-cell">
-          <text class="att-head-text">姓名</text>
+      <!-- 固定表头：姓名/类型/汇总 + 日期 -->
+      <view class="att-head">
+        <view class="att-head-left">
+          <view class="att-name-cell att-head-cell">
+            <text class="att-head-text">姓名</text>
+          </view>
+          <view class="att-type-cell att-head-cell">
+            <text class="att-head-text">类型</text>
+          </view>
+          <view class="att-sum-col-cell att-head-cell">
+            <text class="att-head-text">汇总</text>
+          </view>
         </view>
-        <view class="att-name-cell" :style="m.nameStyle" v-for="(m, i) in members" :key="'n'+i">
-          <text class="att-name-text">{{ m.name }}</text>
-        </view>
-        <view class="att-name-cell att-foot-cell" v-if="members.length > 0" :style="footStyle">
-          <text class="att-name-text">合计</text>
-        </view>
+        <scroll-view class="att-head-scroll" direction="horizontal" :scroll-left="headLeft" :show-scrollbar="false" @scroll="onHeadScroll">
+          <view class="att-day-cell att-head-cell" v-for="(col, ci) in dayCols" :key="'h'+startDate+'-'+ci">
+            <text class="att-head-text">{{ col.label }}</text>
+          </view>
+        </scroll-view>
       </view>
 
-      <view class="att-type-col">
-        <view class="att-type-cell att-head-cell">
-          <text class="att-head-text">类型</text>
-        </view>
-        <view class="att-mem-box" :style="m.nameStyle" v-for="(m, i) in members" :key="'t'+i">
-          <view class="att-type-cell">
-            <text class="att-type-text">点工</text>
+      <!-- 数据区：纵向滚动，左侧列固定，日期列横向滚动 -->
+      <scroll-view class="att-body" direction="vertical" :show-scrollbar="false">
+        <view class="att-body-inner">
+          <view class="att-name-col">
+            <view class="att-name-cell" :style="m.nameStyle" v-for="(m, i) in members" :key="'n'+i">
+              <text class="att-name-text">{{ m.name }}</text>
+            </view>
+            <view class="att-name-cell att-foot-cell" v-if="members.length > 0" :style="footStyle">
+              <text class="att-name-text">合计</text>
+            </view>
           </view>
-          <view class="att-type-cell" v-if="m.hasPay">
-            <text class="att-type-text">付款</text>
-          </view>
-        </view>
-        <view class="att-mem-box" :style="footStyle" v-if="members.length > 0">
-          <view class="att-type-cell att-foot-cell">
-            <text class="att-type-text">点工</text>
-          </view>
-          <view class="att-type-cell att-foot-cell" v-if="hasPayTotal">
-            <text class="att-type-text">付款</text>
-          </view>
-        </view>
-      </view>
 
-      <view class="att-sum-col">
-        <view class="att-sum-col-cell att-head-cell">
-          <text class="att-head-text">汇总</text>
-        </view>
-        <view class="att-mem-box" :style="m.nameStyle" v-for="(m, mi) in members" :key="'s'+mi">
-          <view class="att-sum-col-cell">
-            <text class="att-sum-text">{{ m.sumText }}</text>
+          <view class="att-type-col">
+            <view class="att-mem-box" :style="m.nameStyle" v-for="(m, i) in members" :key="'t'+i">
+              <view class="att-type-cell">
+                <text class="att-type-text">点工</text>
+              </view>
+              <view class="att-type-cell" v-if="m.hasPay">
+                <text class="att-type-text">付款</text>
+              </view>
+            </view>
+            <view class="att-mem-box" :style="footStyle" v-if="members.length > 0">
+              <view class="att-type-cell att-foot-cell">
+                <text class="att-type-text">点工</text>
+              </view>
+              <view class="att-type-cell att-foot-cell" v-if="hasPayTotal">
+                <text class="att-type-text">付款</text>
+              </view>
+            </view>
           </view>
-          <view class="att-sum-col-cell" v-if="m.hasPay">
-            <text class="att-pay-text">{{ m.payText }}</text>
-          </view>
-        </view>
-        <view class="att-mem-box" :style="footStyle" v-if="members.length > 0">
-          <view class="att-sum-col-cell att-foot-cell">
-            <text class="att-sum-text">{{ grandText }}</text>
-          </view>
-          <view class="att-sum-col-cell att-foot-cell" v-if="hasPayTotal">
-            <text class="att-pay-text">{{ payTotalText }}</text>
-          </view>
-        </view>
-      </view>
 
-      <scroll-view class="att-scroll" direction="horizontal">
-        <view class="att-day-col" v-for="(col, ci) in dayCols" :key="'d'+month+'-'+col.day">
-          <view class="att-day-cell att-head-cell">
-            <text class="att-head-text">{{ col.day }}</text>
+          <view class="att-sum-col">
+            <view class="att-mem-box" :style="m.nameStyle" v-for="(m, mi) in members" :key="'s'+mi">
+              <view class="att-sum-col-cell">
+                <text class="att-sum-text">{{ m.sumText }}</text>
+              </view>
+              <view class="att-sum-col-cell" v-if="m.hasPay">
+                <text class="att-pay-text">{{ m.payText }}</text>
+              </view>
+            </view>
+            <view class="att-mem-box" :style="footStyle" v-if="members.length > 0">
+              <view class="att-sum-col-cell att-foot-cell">
+                <text class="att-sum-text">{{ grandText }}</text>
+              </view>
+              <view class="att-sum-col-cell att-foot-cell" v-if="hasPayTotal">
+                <text class="att-pay-text">{{ payTotalText }}</text>
+              </view>
+            </view>
           </view>
-          <text class="att-col-text">{{ col.colText }}</text>
-          <view class="att-day-cell att-foot-cell" v-if="members.length > 0">
-            <text class="att-cell-text">{{ col.totalText }}</text>
-          </view>
-          <view class="att-day-cell att-foot-cell" v-if="hasPayTotal">
-            <text class="att-cell-text"></text>
-          </view>
+
+          <scroll-view class="att-day-scroll" direction="horizontal" :scroll-left="bodyLeft" :show-scrollbar="false" @scroll="onBodyScroll">
+            <view class="att-day-col" v-for="(col, ci) in dayCols" :key="'d'+startDate+'-'+ci">
+              <text class="att-col-text">{{ col.colText }}</text>
+              <view class="att-day-cell att-foot-cell" v-if="members.length > 0">
+                <text class="att-cell-text">{{ col.totalText }}</text>
+              </view>
+              <view class="att-day-cell att-foot-cell" v-if="hasPayTotal">
+                <text class="att-cell-text"></text>
+              </view>
+            </view>
+          </scroll-view>
         </view>
       </scroll-view>
     </view>
@@ -95,7 +109,7 @@
 
     <view class="card" v-if="members.length == 0">
       <view class="empty-box">
-        <text class="empty-text">本月还没有考勤记录</text>
+        <text class="empty-text">所选时间段还没有考勤记录</text>
       </view>
     </view>
 
@@ -111,6 +125,54 @@
       </view>
     </view>
 
+    <view v-if="rangeVisible" class="mask" @tap="closeRange">
+      <view class="sheet" @tap.stop="noop">
+        <text class="sheet-title">选择日期范围</text>
+        <view class="range-row">
+          <text class="range-label">开始日期</text>
+          <picker mode="date" :value="tmpStart" @change="onStartPick">
+            <view class="range-value">
+              <text class="range-value-text">{{ tmpStart }}</text>
+            </view>
+          </picker>
+        </view>
+        <view class="range-row">
+          <text class="range-label">结束日期</text>
+          <picker mode="date" :value="tmpEnd" @change="onEndPick">
+            <view class="range-value">
+              <text class="range-value-text">{{ tmpEnd }}</text>
+            </view>
+          </picker>
+        </view>
+        <view class="range-tip">
+          <text class="range-tip-text">最多可选 92 天</text>
+        </view>
+        <view class="sheet-actions">
+          <view class="sheet-btn" @tap="closeRange">
+            <text class="sheet-btn-text">取消</text>
+          </view>
+          <view class="sheet-btn sheet-btn-primary" @tap="applyRange">
+            <text class="sheet-btn-text sheet-btn-text-white">确定</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="dlVisible" class="mask" @tap="closeDownload">
+      <view class="sheet" @tap.stop="noop">
+        <text class="sheet-title">下载考勤表</text>
+        <view class="dl-item" @tap="download('excel')">
+          <text class="dl-item-text">Excel（.xlsx）</text>
+        </view>
+        <view class="dl-item" @tap="download('pdf')">
+          <text class="dl-item-text">PDF</text>
+        </view>
+        <view class="dl-cancel" @tap="closeDownload">
+          <text class="dl-cancel-text">取消</text>
+        </view>
+      </view>
+    </view>
+
     <view v-if="toastVisible" class="toast">
       <text class="toast-text">{{ toastText }}</text>
     </view>
@@ -120,7 +182,7 @@
 <script setup lang="uts">
   import { ref } from 'vue'
   import { onLoad } from '@dcloudio/uni-app'
-  import { apiGet, jNum, jStr, jArr, jObj, numText as apiNumText, todayStr, checkAuth } from '@/utils/api.uts'
+  import { apiGet, jNum, jStr, jArr, jObj, numText as apiNumText, todayStr, checkAuth, serverBase } from '@/utils/api.uts'
 
   class AttMember {
     name: string = ''
@@ -133,7 +195,7 @@
 
   // 按日期成列组织的数据，供模板直接渲染（模板内不做下标运算）
   class AttCol {
-    day: number = 0
+    label: string = ''
     colText: string = ''
     totalText: string = ''
   }
@@ -143,7 +205,14 @@
     name: string = ''
   }
 
-  const month = ref('')
+  const startDate = ref('')
+  const endDate = ref('')
+  const rangeText = ref('')
+  const tmpStart = ref('')
+  const tmpEnd = ref('')
+  const rangeVisible = ref(false)
+  const dlVisible = ref(false)
+  const busy = ref(false)
   const members = ref<AttMember[]>([])
   const dayCols = ref<AttCol[]>([])
   const grandText = ref('')
@@ -156,6 +225,10 @@
   const projVisible = ref(false)
   const toastVisible = ref(false)
   const toastText = ref('')
+  // 表头与数据区横向滚动位置，保持左右同步
+  const headLeft = ref(0)
+  const bodyLeft = ref(0)
+  let lastBodyX = 0
 
   function numText(n: number): string {
     return apiNumText(n)
@@ -173,6 +246,24 @@
     }, 2200)
   }
 
+  // 数据区横向滚动时带动表头
+  function onBodyScroll(e: UniScrollEvent) {
+    const x = e.detail.scrollLeft
+    lastBodyX = x
+    if (Math.abs(x - headLeft.value) > 0.5) {
+      headLeft.value = x
+    }
+  }
+
+  // 拖动表头时带动数据区（表头自动跟随的滚动事件会被忽略，避免互相抢滚动）
+  function onHeadScroll(e: UniScrollEvent) {
+    const x = e.detail.scrollLeft
+    if (Math.abs(x - lastBodyX) > 2) {
+      lastBodyX = x
+      bodyLeft.value = x
+    }
+  }
+
   function cellText(q: number, ot: number): string {
     let s = ''
     if (q > 0) {
@@ -188,7 +279,7 @@
   }
 
   function loadAtt() {
-    apiGet('/admin/stat_api.php?action=attendance&month=' + month.value + '&project_id=' + projectId.value.toString(), null, (body) => {
+    apiGet('/admin/stat_api.php?action=attendance&start=' + startDate.value + '&end=' + endDate.value + '&project_id=' + projectId.value.toString(), null, (body) => {
       if (!checkAuth(body)) {
         return
       }
@@ -200,23 +291,25 @@
       if (d == null) {
         return
       }
-      const days = jNum(d, 'days')
+      const dArr = jArr(d, 'dates')
+      const labels: string[] = []
+      for (let i = 0; i < dArr.length; i++) {
+        labels.push(jStr(dArr[i], 'label'))
+      }
+      const dayCount = labels.length
       const mArr = jArr(d, 'members')
       const list: AttMember[] = []
       for (let i = 0; i < mArr.length; i++) {
         const o = mArr[i]
         const m = new AttMember()
         m.name = jStr(o, 'name')
-        const dayObj = jObj(o, 'days')
+        const cArr = jArr(o, 'cells')
         const cs: string[] = []
-        for (let day = 1; day <= days; day++) {
+        for (let k = 0; k < dayCount; k++) {
           let txt = ''
-          if (dayObj != null) {
-            const raw = dayObj.get(day.toString())
-            if (raw != null) {
-              const cell = raw as UTSJSONObject
-              txt = cellText(jNum(cell, 'q'), jNum(cell, 'ot'))
-            }
+          if (k < cArr.length) {
+            const cell = cArr[k]
+            txt = cellText(jNum(cell, 'q'), jNum(cell, 'ot'))
           }
           cs.push(txt)
         }
@@ -260,9 +353,9 @@
       payTotalText.value = payAll > 0 ? numText(payAll) + '元' : ''
       footStyle.value = payAll > 0 ? 'height:156rpx' : ''
       const cols: AttCol[] = []
-      for (let day = 1; day <= days; day++) {
+      for (let ci = 0; ci < dayCount; ci++) {
         const col = new AttCol()
-        col.day = day
+        col.label = labels[ci]
         let ct = ''
         let first = true
         for (let i = 0; i < list.length; i++) {
@@ -270,17 +363,20 @@
             ct += '\n'
           }
           first = false
-          const t = list[i].cells[day - 1]
+          const t = list[i].cells[ci]
           ct += (t == '' ? ' ' : t)
           if (list[i].hasPay) {
             ct += '\n '
           }
         }
         col.colText = ct
-        col.totalText = day <= tc.length ? tc[day - 1] : ''
+        col.totalText = ci < tc.length ? tc[ci] : ''
         cols.push(col)
       }
       dayCols.value = cols
+      headLeft.value = 0
+      bodyLeft.value = 0
+      lastBodyX = 0
     }, (msg) => {
       showToast(msg)
     })
@@ -334,38 +430,126 @@
     loadAtt()
   }
 
-  function changeMonth(delta: number) {    const parts = month.value.split('-')
-    if (parts.length != 2) {
+  function ymdToDays(s: string): number {
+    const parts = s.split('-')
+    if (parts.length != 3) {
+      return 0
+    }
+    const dt = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]))
+    return Math.floor(dt.getTime() / 86400000)
+  }
+
+  function rangeDays(a: string, b: string): number {
+    return ymdToDays(b) - ymdToDays(a) + 1
+  }
+
+  function syncRangeText() {
+    rangeText.value = startDate.value.substring(5) + ' ~ ' + endDate.value.substring(5)
+  }
+
+  function openRange() {
+    tmpStart.value = startDate.value
+    tmpEnd.value = endDate.value
+    rangeVisible.value = true
+  }
+
+  function closeRange() {
+    rangeVisible.value = false
+  }
+
+  function onStartPick(e: UniPickerChangeEvent) {
+    const v = e.detail.value as string
+    if (v != '') {
+      tmpStart.value = v
+    }
+  }
+
+  function onEndPick(e: UniPickerChangeEvent) {
+    const v = e.detail.value as string
+    if (v != '') {
+      tmpEnd.value = v
+    }
+  }
+
+  function applyRange() {
+    if (tmpStart.value > tmpEnd.value) {
+      showToast('开始日期不能晚于结束日期')
       return
     }
-    const dt = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1 + delta, 1)
-    month.value = dt.getFullYear() + '-' + pad(dt.getMonth() + 1)
+    if (rangeDays(tmpStart.value, tmpEnd.value) > 92) {
+      showToast('最多可选 92 天')
+      return
+    }
+    startDate.value = tmpStart.value
+    endDate.value = tmpEnd.value
+    rangeVisible.value = false
+    syncRangeText()
     loadAtt()
   }
 
-  function prevMonth() {
-    changeMonth(-1)
+  function openDownload() {
+    dlVisible.value = true
   }
 
-  function nextMonth() {
-    changeMonth(1)
+  function closeDownload() {
+    dlVisible.value = false
   }
 
-  function shareText() {
-    const text = '考勤表 ' + month.value + '，共 ' + members.value.length.toString() + ' 人'
-    uni.setClipboardData({
-      data: text,
-      success: () => {
-        showToast('已复制')
+  function download(fmt: string) {
+    if (busy.value) {
+      return
+    }
+    busy.value = true
+    dlVisible.value = false
+    const url = serverBase() + '/admin/attendance_export.php?format=' + fmt +
+      '&start=' + startDate.value + '&end=' + endDate.value +
+      '&project_id=' + projectId.value.toString()
+    uni.downloadFile({
+      url: url,
+      success: (res) => {
+        if (res.statusCode != 200) {
+          busy.value = false
+          showToast('下载失败，请确认已登录')
+          return
+        }
+        uni.openDocument({
+          filePath: res.tempFilePath,
+          fileType: fmt == 'pdf' ? 'pdf' : 'xlsx',
+          showMenu: true,
+          success: () => {
+            busy.value = false
+          },
+          fail: () => {
+            busy.value = false
+            showToast('已下载，但未找到可打开该文件的应用')
+          }
+        })
       },
       fail: () => {
-        showToast(text)
+        busy.value = false
+        showToast('下载失败，请检查网络')
       }
     })
   }
 
+  function monthStartStr(): string {
+    return todayStr().substring(0, 7) + '-01'
+  }
+
+  function monthEndStr(): string {
+    const t = todayStr()
+    const parts = t.split('-')
+    if (parts.length != 3) {
+      return t
+    }
+    const dt = new Date(parseInt(parts[0]), parseInt(parts[1]), 0)
+    return parts[0] + '-' + parts[1] + '-' + pad(dt.getDate())
+  }
+
   onLoad((options) => {
-    month.value = todayStr().substring(0, 7)
+    startDate.value = monthStartStr()
+    endDate.value = monthEndStr()
+    syncRangeText()
     loadProjects()
     loadAtt()
   })
@@ -467,48 +651,172 @@
     align-items: center;
   }
 
-  .nav-btn {
-    width: 70rpx;
+  .range-btn {
+    flex: 1;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .range-text {
+    font-size: 28rpx;
+    color: #222226;
+    font-weight: 600;
+  }
+
+  .range-arrow {
+    font-size: 20rpx;
+    color: #8a8a92;
+    margin-left: 8rpx;
+  }
+
+  .download-btn {
+    padding: 8rpx 10rpx;
+  }
+
+  .download-text {
+    font-size: 27rpx;
+    color: #2f6be6;
+  }
+
+  .range-row {
+    height: 96rpx;
+    padding: 0 32rpx;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom-width: 1rpx;
+    border-bottom-style: solid;
+    border-bottom-color: #f2f2f5;
+  }
+
+  .range-label {
+    font-size: 26rpx;
+    color: #222226;
+  }
+
+  .range-value {
     height: 60rpx;
+    padding: 0 22rpx;
+    border-radius: 30rpx;
+    background-color: #f2f4f8;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .range-value-text {
+    font-size: 26rpx;
+    color: #2f6be6;
+  }
+
+  .range-tip {
+    padding: 16rpx 32rpx 0 32rpx;
+  }
+
+  .range-tip-text {
+    font-size: 22rpx;
+    color: #8a8a92;
+  }
+
+  .sheet-actions {
+    display: flex;
+    flex-direction: row;
+    padding: 24rpx 32rpx 0 32rpx;
+  }
+
+  .sheet-btn {
+    flex: 1;
+    height: 84rpx;
+    border-radius: 42rpx;
+    background-color: #f2f4f8;
     display: flex;
     align-items: center;
     justify-content: center;
   }
 
-  .nav-text {
-    font-size: 42rpx;
-    color: #2f6be6;
+  .sheet-btn-primary {
+    background-color: #2f6be6;
+    margin-left: 20rpx;
   }
 
-  .month-text {
-    flex: 1;
-    text-align: center;
-    font-size: 30rpx;
+  .sheet-btn-text {
+    font-size: 28rpx;
     color: #222226;
-    font-weight: 600;
   }
 
-  .share-btn {
-    padding: 8rpx 10rpx;
+  .sheet-btn-text-white {
+    color: #ffffff;
   }
 
-  .share-text {
-    font-size: 27rpx;
-    color: #2f6be6;
+  .dl-item {
+    height: 96rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-bottom-width: 1rpx;
+    border-bottom-style: solid;
+    border-bottom-color: #f2f2f5;
+  }
+
+  .dl-item-text {
+    font-size: 28rpx;
+    color: #222226;
+  }
+
+  .dl-cancel {
+    height: 96rpx;
+    margin-top: 16rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .dl-cancel-text {
+    font-size: 28rpx;
+    color: #8a8a92;
   }
 
   .att-wrap {
     flex: 1;
     display: flex;
-    flex-direction: row;
-    align-items: flex-start;
+    flex-direction: column;
     background-color: #ffffff;
     margin: 20rpx 24rpx 0 24rpx;
     border-radius: 20rpx;
     overflow: hidden;
   }
 
-  .att-scroll {
+  .att-head {
+    display: flex;
+    flex-direction: row;
+    flex-shrink: 0;
+    height: 78rpx;
+  }
+
+  .att-head-left {
+    display: flex;
+    flex-direction: row;
+    flex-shrink: 0;
+  }
+
+  .att-head-scroll {
+    flex: 1;
+    height: 78rpx;
+    flex-direction: row;
+  }
+
+  .att-body {
+    flex: 1;
+  }
+
+  .att-body-inner {
+    display: flex;
+    flex-direction: row;
+  }
+
+  .att-day-scroll {
     flex: 1;
     flex-direction: row;
   }

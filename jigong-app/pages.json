@@ -134,6 +134,12 @@
       }
     },
     {
+      "path": "pages/reconcile-detail/reconcile-detail",
+      "style": {
+        "navigationBarTitleText": "对账详情"
+      }
+    },
+    {
       "path": "pages/share/share",
       "style": {
         "navigationBarTitleText": "共享管理"

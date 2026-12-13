@@ -62,6 +62,9 @@
 	"web": {
 		"router": {
 			"mode": ""
+		},
+		"sdkConfigs": {
+			"maps": {}
 		}
 	}
 }

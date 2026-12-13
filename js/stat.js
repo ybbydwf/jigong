@@ -4,6 +4,11 @@
 
   var page = document.body.getAttribute('data-page');
 
+  function numText(n) {
+    var v = Number(n) || 0;
+    return String(Math.round(v * 100) / 100);
+  }
+
   /* ================= 付款 ================= */
   if (page === 'payment') {
     var by = 'worker';
@@ -286,12 +291,28 @@
 
   /* ================= 对账 ================= */
   if (page === 'reconcile') {
-    var recBy = 'member';
+    var recProjectId = 0;
+    var recProjects = [];
+
+    function renderRecSum(rows) {
+      var qty = 0, earn = 0, paid = 0;
+      rows.forEach(function (r) {
+        qty += Number(r.qty) || 0;
+        earn += Number(r.earn) || 0;
+        paid += Number(r.paid) || 0;
+      });
+      var left = earn - paid;
+      $('recSumQty').textContent = numText(qty);
+      $('recSumEarn').textContent = money(earn);
+      $('recSumPay').textContent = money(paid);
+      $('recSumLeft').textContent = money(left);
+      $('recSumLeft').classList.toggle('neg', left < 0);
+    }
 
     function loadRec() {
-      var month = $('monthInput').value || '';
-      apiGet('admin/stat_api.php?action=reconcile&by=' + recBy + '&month=' + encodeURIComponent(month)).then(function (res) {
+      apiGet('admin/stat_api.php?action=reconcile&by=member&project_id=' + recProjectId).then(function (res) {
         var rows = (res.code === 0 && res.data) || [];
+        renderRecSum(rows);
         if (!rows.length) {
           $('recList').innerHTML = '';
           $('recEmpty').style.display = '';
@@ -299,36 +320,77 @@
         }
         $('recEmpty').style.display = 'none';
         $('recList').innerHTML = rows.map(function (r) {
-          return '<div class="stat-row">' +
-            '<div class="s-main"><div class="s-name">' + escapeHtml(r.name) + '</div>' +
-            '<div class="s-sub">' + (recBy === 'member'
-              ? '未付:' + money(r.unpaid) + ' · ' + escapeHtml(r.sub || '')
-              : '未付:' + money(r.unpaid)) + '</div></div>' +
+          var sub = r.sub ? '<div class="s-sub">' + escapeHtml(r.sub) + '</div>' : '';
+          return '<div class="stat-row" data-mid="' + r.id + '">' +
+            '<div class="s-main"><div class="s-name">' + escapeHtml(r.name) + '</div>' + sub + '</div>' +
             '<div class="s-right"><b>' + money(r.unpaid) + '</b>未付</div>' +
           '</div>';
         }).join('');
       });
     }
 
-    $('recTabs').addEventListener('click', function (e) {
-      var tab = e.target.closest('[data-by]');
-      if (!tab) { return; }
-      recBy = tab.getAttribute('data-by');
-      Array.prototype.forEach.call($('recTabs').children, function (b) { b.classList.remove('active'); });
-      tab.classList.add('active');
+    function renderRecProjPop() {
+      var list = [{ id: 0, name: '所有项目' }].concat(recProjects);
+      $('recProjPop').innerHTML = list.map(function (p) {
+        var active = Number(p.id) === recProjectId ? ' active' : '';
+        return '<div class="proj-item' + active + '" data-pid="' + p.id + '">' + escapeHtml(p.name) + '</div>';
+      }).join('');
+    }
+
+    function loadRecProjects() {
+      apiGet('admin/project_api.php?action=list').then(function (res) {
+        if (res.code !== 0) { return; }
+        recProjects = res.data || [];
+        renderRecProjPop();
+      });
+    }
+
+    $('recProjBtn').addEventListener('click', function (e) {
+      e.stopPropagation();
+      $('recProjPop').classList.toggle('show');
+    });
+
+    $('recProjPop').addEventListener('click', function (e) {
+      var item = e.target.closest('.proj-item');
+      if (!item) { return; }
+      recProjectId = Number(item.getAttribute('data-pid')) || 0;
+      $('recProjName').textContent = item.textContent;
+      $('recProjPop').classList.remove('show');
+      renderRecProjPop();
       loadRec();
     });
 
-    $('monthInput').addEventListener('change', loadRec);
+    document.addEventListener('click', function () {
+      $('recProjPop').classList.remove('show');
+    });
+
+    $('recList').addEventListener('click', function (e) {
+      var row = e.target.closest('[data-mid]');
+      if (!row) { return; }
+      location.href = 'reconcile_detail.php?member_id=' + row.getAttribute('data-mid') + '&project_id=' + recProjectId;
+    });
+
+    loadRecProjects();
     loadRec();
   }
 
   /* ================= 考勤表 ================= */
   if (page === 'attendance') {
     var attProjectId = 0;
-    var attProjectName = '所有项目';
-    var attMembers = 0;
     var attProjects = [];
+
+    function pad2(n) {
+      return n < 10 ? '0' + n : String(n);
+    }
+
+    function initDates() {
+      var now = new Date();
+      var y = now.getFullYear();
+      var m = now.getMonth();
+      $('startInput').value = y + '-' + pad2(m + 1) + '-01';
+      var last = new Date(y, m + 1, 0).getDate();
+      $('endInput').value = y + '-' + pad2(m + 1) + '-' + pad2(last);
+    }
 
     function loadAttProjects() {
       apiGet('admin/project_api.php?action=list').then(function (res) {
@@ -353,48 +415,72 @@
       if (pop) { pop.classList.remove('show'); }
     }
 
+    function cellText(q, ot) {
+      q = Number(q) || 0;
+      ot = Number(ot) || 0;
+      if (q <= 0 && ot <= 0) { return ''; }
+      var s = q > 0 ? numText(q) + '工' : '';
+      if (ot > 0) { s += '+' + numText(ot); }
+      return s;
+    }
+
+    function sumText(q, ot) {
+      var s = '正:' + numText(q) + '工';
+      if (Number(ot) > 0) { s += ' 加' + numText(ot); }
+      return s;
+    }
+
+    function cellHtml(c) {
+      var t = c ? cellText(c.q, c.ot) : '';
+      return t ? '<span class="att-sum">' + t + '</span>' : '<span class="att-empty">-</span>';
+    }
+
     function loadAtt() {
-      var month = $('monthInput').value || '';
-      apiGet('admin/stat_api.php?action=attendance&month=' + encodeURIComponent(month) + '&project_id=' + attProjectId).then(function (res) {
-        if (res.code !== 0) { return; }
+      var start = $('startInput').value;
+      var end = $('endInput').value;
+      if (!start || !end) { return; }
+      if (start > end) { toast('开始日期不能晚于结束日期'); return; }
+      apiGet('admin/stat_api.php?action=attendance&start=' + encodeURIComponent(start) + '&end=' + encodeURIComponent(end) + '&project_id=' + attProjectId).then(function (res) {
+        if (res.code !== 0) { toast(res.msg || '加载失败'); return; }
         var d = res.data;
-        var days = d.days;
+        var dates = d.dates || [];
+        var days = dates.length;
         var html = '<thead><tr><th class="name-col">成员</th><th>类型</th><th>汇总</th>';
-        for (var i = 1; i <= days; i++) { html += '<th>' + i + '号</th>'; }
+        dates.forEach(function (x) {
+          html += '<th>' + escapeHtml(x.label) + '</th>';
+        });
         html += '</tr></thead><tbody>';
 
         var memberRows = d.members || [];
-        attMembers = memberRows.length;
         memberRows.forEach(function (m) {
           var pay = Number(m.pay_amount) || 0;
           var span = pay > 0 ? ' rowspan="2"' : '';
           html += '<tr><td class="name-col"' + span + '>' + escapeHtml(m.name) + '</td><td>点工</td>' +
-            '<td><span class="att-sum">正:' + numText(m.sum_q) + '工</span></td>';
-          for (var j = 1; j <= days; j++) {
-            var c = m.days[j];
-            html += '<td>' + (c ? '<span class="att-sum">正:' + numText(c.q) + '工</span>' : '<span class="att-empty">-</span>') + '</td>';
-          }
+            '<td><span class="att-sum">' + sumText(m.sum_q, m.sum_ot) + '</span></td>';
+          (m.cells || []).forEach(function (c) {
+            html += '<td>' + cellHtml(c) + '</td>';
+          });
           html += '</tr>';
           if (pay > 0) {
             html += '<tr><td>付款</td><td><span class="att-pay">' + numText(pay) + '元</span></td>';
-            for (var k = 1; k <= days; k++) { html += '<td></td>'; }
+            for (var k = 0; k < days; k++) { html += '<td></td>'; }
             html += '</tr>';
           }
         });
 
-        var tq = 0, tot = d.totals || [];
-        tot.forEach(function (t) { tq += Number(t.q) || 0; });
+        var totals = d.totals || [];
+        var tq = 0, tot = 0;
+        totals.forEach(function (t) { tq += Number(t.q) || 0; tot += Number(t.ot) || 0; });
         var payTotal = Number(d.pay_total) || 0;
         var tspan = payTotal > 0 ? ' rowspan="2"' : '';
-        html += '<tr><td class="name-col"' + tspan + '>合计</td><td>点工</td><td><span class="att-sum">正:' + numText(tq) + '工</span></td>';
-        for (var k2 = 0; k2 < days; k2++) {
-          var t = tot[k2] || { q: 0 };
-          html += '<td><span class="att-sum">' + (Number(t.q) ? '正:' + numText(t.q) + '工' : '-') + '</span></td>';
-        }
+        html += '<tr><td class="name-col"' + tspan + '>合计</td><td>点工</td><td><span class="att-sum">' + sumText(tq, tot) + '</span></td>';
+        totals.forEach(function (t) {
+          html += '<td>' + cellHtml(t) + '</td>';
+        });
         html += '</tr>';
         if (payTotal > 0) {
           html += '<tr><td>付款</td><td><span class="att-pay">' + numText(payTotal) + '元</span></td>';
-          for (var k3 = 1; k3 <= days; k3++) { html += '<td></td>'; }
+          for (var k3 = 0; k3 < days; k3++) { html += '<td></td>'; }
           html += '</tr>';
         }
         html += '</tbody>';
@@ -402,7 +488,8 @@
       });
     }
 
-    $('monthInput').addEventListener('change', loadAtt);
+    $('startInput').addEventListener('change', loadAtt);
+    $('endInput').addEventListener('change', loadAtt);
 
     $('projBtn').addEventListener('click', function (e) {
       e.stopPropagation();
@@ -413,20 +500,93 @@
       var item = e.target.closest('.proj-item');
       if (!item) { return; }
       attProjectId = Number(item.getAttribute('data-pid')) || 0;
-      attProjectName = item.getAttribute('data-pname') || '所有项目';
-      $('projName').textContent = attProjectName;
+      $('projName').textContent = item.getAttribute('data-pname') || '所有项目';
       closeProjPop();
       renderProjPop();
       loadAtt();
     });
     document.addEventListener('click', closeProjPop);
 
-    $('btnShare').addEventListener('click', function () {
-      var text = '考勤表 ' + ($('monthInput').value || '') + '，共 ' + attMembers + ' 人';
-      if (navigator.clipboard) { navigator.clipboard.writeText(text).then(function () { toast('已复制'); }); }
-      else { toast(text); }
+    $('btnDownload').addEventListener('click', function () {
+      if ($('startInput').value > $('endInput').value) { toast('开始日期不能晚于结束日期'); return; }
+      openSheet('sheetDownload');
     });
+    $('sheetDownload').addEventListener('click', function (e) {
+      var item = e.target.closest('[data-format]');
+      if (!item) { return; }
+      var fmt = item.getAttribute('data-format');
+      var url = 'admin/attendance_export.php?format=' + encodeURIComponent(fmt) +
+        '&start=' + encodeURIComponent($('startInput').value) +
+        '&end=' + encodeURIComponent($('endInput').value) +
+        '&project_id=' + attProjectId;
+      closeSheet('sheetDownload');
+      location.href = url;
+    });
+
+    initDates();
     loadAttProjects();
     loadAtt();
+  }
+
+  /* ================= 对账详情 ================= */
+  if (page === 'reconcileDetail') {
+    var rdIds = window.RD || {};
+
+    function rdType(t) {
+      if (t === 'hour') { return '小时工'; }
+      if (t === 'piece') { return '计量/件'; }
+      if (t === 'short') { return '短工'; }
+      return '点工';
+    }
+
+    function rdRow(name, sub, amount, isPay) {
+      return '<div class="stat-row"><div class="s-main"><div class="s-name">' + name + '</div>' +
+        (sub ? '<div class="s-sub">' + sub + '</div>' : '') + '</div>' +
+        '<div class="s-right"><b' + (isPay ? ' class="rd-pay-amt"' : '') + '>' + amount + '</b></div></div>';
+    }
+
+    apiGet('admin/stat_api.php?action=reconcile_detail&member_id=' + (rdIds.member_id || 0) +
+      '&project_id=' + (rdIds.project_id || 0)).then(function (res) {
+      if (res.code !== 0) { return; }
+      var d = res.data || {};
+      var m = d.member || {};
+      $('rdName').textContent = m.name || '--';
+      var subs = [];
+      if (m.job) { subs.push(m.job); }
+      if (m.phone) { subs.push(m.phone); }
+      $('rdSub').textContent = subs.join(' · ');
+
+      var t = d.totals || {};
+      $('rdQty').textContent = numText(t.qty || 0);
+      $('rdEarn').textContent = money(t.earn || 0);
+      $('rdPay').textContent = money(t.paid || 0);
+      var left = Number(t.unpaid) || 0;
+      $('rdLeft').textContent = money(left);
+      $('rdLeft').classList.toggle('neg', left < 0);
+
+      var works = d.works || [];
+      $('rdWorks').innerHTML = works.map(function (x) {
+        var qty = numText(x.qty) + (x.work_type === 'hour' ? '小时' : '个工');
+        if (Number(x.overtime) > 0) { qty += ' · 加班' + numText(x.overtime); }
+        if (x.project) { qty += ' · ' + escapeHtml(x.project); }
+        return rdRow(escapeHtml(x.date) + ' · ' + rdType(x.work_type), qty, money(x.amount), false);
+      }).join('');
+      $('rdWorksEmpty').style.display = works.length ? 'none' : '';
+
+      var exps = d.expenses || [];
+      $('rdExpTitle').style.display = exps.length ? '' : 'none';
+      $('rdExps').innerHTML = exps.map(function (x) {
+        return rdRow(escapeHtml(x.date) + ' · 费用', escapeHtml(x.project || ''), money(x.amount), false);
+      }).join('');
+
+      var pays = d.pays || [];
+      $('rdPays').innerHTML = pays.map(function (x) {
+        var sub = [];
+        if (x.project) { sub.push(escapeHtml(x.project)); }
+        if (x.method) { sub.push(escapeHtml(x.method)); }
+        return rdRow(escapeHtml(x.date) + ' · ' + escapeHtml(x.item || '付款'), sub.join(' · '), '-' + money(x.amount), true);
+      }).join('');
+      $('rdPaysEmpty').style.display = pays.length ? 'none' : '';
+    });
   }
 })();

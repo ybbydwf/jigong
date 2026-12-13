@@ -6,6 +6,7 @@ require __DIR__ . '/../inc/db.php';
 require __DIR__ . '/../inc/helpers.php';
 require __DIR__ . '/../inc/auth.php';
 require __DIR__ . '/../inc/schema.php';
+require __DIR__ . '/../inc/attendance.php';
 
 require_login_api();
 ensure_schema();
@@ -81,7 +82,7 @@ if ($action === 'payment_records') {
     $stmt->execute(array(':uid' => $uid));
     json_out(0, 'ok', array_map(function ($r) {
         return array(
-            'id' => (int)$r['id'], 'member_name' => $r['member_name'], 'project_name' => $r['project_name'],
+            'id' => (int)$r['id'], 'project_id' => (int)$r['project_id'], 'member_name' => $r['member_name'], 'project_name' => $r['project_name'],
             'amount' => (float)$r['amount'], 'pay_date' => $r['pay_date'], 'remark' => $r['remark'],
             'item_name' => $r['item_name'], 'pay_method' => $r['pay_method'], 'created_at' => $r['created_at'],
         );
@@ -274,8 +275,17 @@ if ($action === 'payment_delete') {
 if ($action === 'reconcile') {
     $by = isset($_GET['by']) ? $_GET['by'] : 'member';
     $month = isset($_GET['month']) ? $_GET['month'] : '';
+    $project_id = isset($_GET['project_id']) ? (int)$_GET['project_id'] : 0;
     $from = $month ? $month . '-01' : '2000-01-01';
     $to = $month ? date('Y-m-t', strtotime($from)) : '2099-12-31';
+
+    if ($project_id > 0) {
+        $stmt = $pdo->prepare("SELECT 1 FROM projects WHERE id = :pid AND user_id = :uid
+                               UNION ALL
+                               SELECT 1 FROM project_access WHERE project_id = :pid2 AND user_id = :uid2 AND status = 'active'");
+        $stmt->execute(array(':pid' => $project_id, ':uid' => $uid, ':pid2' => $project_id, ':uid2' => $uid));
+        if (!$stmt->fetchColumn()) { json_out(1, '无权访问该项目'); }
+    }
 
     // 自有 + 共享项目的所有者账号
     $ownerUids = array((int)$uid);
@@ -308,21 +318,38 @@ if ($action === 'reconcile') {
         json_out(0, 'ok', $out);
     }
 
+    $wCond = $project_id > 0 ? ' AND r.project_id = :pidw' : '';
+    $eCond = $project_id > 0 ? ' AND r2.project_id = :pide' : '';
+    $pCond = $project_id > 0 ? ' AND pay.project_id = :pidp' : '';
+    $qCond = $project_id > 0 ? ' AND r3.project_id = :pidq' : '';
+    $having = $project_id > 0 ? ' HAVING (earn <> 0 OR paid <> 0)' : '';
+
     $out = array();
     foreach ($ownerUids as $ou) {
-        $stmt = $pdo->prepare("SELECT m.id, m.name, m.phone, m.job_type,
-            COALESCE((SELECT SUM(i.amount) FROM work_record_items i JOIN work_records r ON r.id = i.record_id WHERE i.member_id = m.id AND r.user_id = :u1 AND r.status = 1 AND r.work_date BETWEEN :f1 AND :t1), 0)
+        $sql = "SELECT m.id, m.name, m.phone, m.job_type,
+            COALESCE((SELECT SUM(i.work_qty) FROM work_record_items i JOIN work_records r3 ON r3.id = i.record_id
+                      WHERE i.member_id = m.id AND r3.user_id = :u5 AND r3.status = 1 AND r3.work_date BETWEEN :f5 AND :t5" . $qCond . "), 0) AS qty,
+            COALESCE((SELECT SUM(i.amount) FROM work_record_items i JOIN work_records r ON r.id = i.record_id WHERE i.member_id = m.id AND r.user_id = :u1 AND r.status = 1 AND r.work_date BETWEEN :f1 AND :t1" . $wCond . "), 0)
             + COALESCE((SELECT SUM(e.amount) FROM record_expenses e JOIN work_records r2 ON r2.id = e.record_id
                         WHERE r2.user_id = :u4 AND r2.status = 1 AND r2.work_date BETWEEN :f4 AND :t4
-                          AND EXISTS (SELECT 1 FROM work_record_items i2 WHERE i2.record_id = r2.id AND i2.member_id = m.id)), 0) AS earn,
-            COALESCE((SELECT SUM(pay.amount) FROM payments pay WHERE pay.member_id = m.id AND pay.user_id = :u2 AND pay.pay_date BETWEEN :f2 AND :t2), 0) AS paid
-            FROM members m WHERE m.user_id = :u3 AND m.status = 1 ORDER BY m.is_default DESC, m.id ASC");
-        $stmt->execute(array(':u1' => $ou, ':u2' => $ou, ':u3' => $ou, ':u4' => $ou,
-            ':f1' => $from, ':t1' => $to, ':f2' => $from, ':t2' => $to, ':f4' => $from, ':t4' => $to));
+                          AND EXISTS (SELECT 1 FROM work_record_items i2 WHERE i2.record_id = r2.id AND i2.member_id = m.id)" . $eCond . "), 0) AS earn,
+            COALESCE((SELECT SUM(pay.amount) FROM payments pay WHERE pay.member_id = m.id AND pay.user_id = :u2 AND pay.pay_date BETWEEN :f2 AND :t2" . $pCond . "), 0) AS paid
+            FROM members m WHERE m.user_id = :u3 AND m.status = 1" . $having . " ORDER BY m.is_default DESC, m.id ASC";
+        $stmt = $pdo->prepare($sql);
+        $params = array(':u1' => $ou, ':u2' => $ou, ':u3' => $ou, ':u4' => $ou,
+            ':f1' => $from, ':t1' => $to, ':f2' => $from, ':t2' => $to, ':f4' => $from, ':t4' => $to,
+            ':u5' => $ou, ':f5' => $from, ':t5' => $to);
+        if ($project_id > 0) {
+            $params[':pidw'] = $project_id;
+            $params[':pide'] = $project_id;
+            $params[':pidp'] = $project_id;
+            $params[':pidq'] = $project_id;
+        }
+        $stmt->execute($params);
         foreach ($stmt->fetchAll() as $r) {
             $out[] = array(
                 'id' => (int)$r['id'], 'name' => $r['name'], 'sub' => $r['phone'],
-                'job' => $r['job_type'],
+                'job' => $r['job_type'], 'qty' => (float)$r['qty'],
                 'earn' => (float)$r['earn'], 'paid' => (float)$r['paid'],
                 'unpaid' => (float)$r['earn'] - (float)$r['paid'],
             );
@@ -331,84 +358,112 @@ if ($action === 'reconcile') {
     json_out(0, 'ok', $out);
 }
 
-if ($action === 'attendance') {
-    $month = isset($_GET['month']) ? $_GET['month'] : date('Y-m');
-    if (!preg_match('/^\d{4}-\d{2}$/', $month)) { $month = date('Y-m'); }
-    $days = (int)date('t', strtotime($month . '-01'));
-    $first = $month . '-01';
-    $last = $month . '-' . str_pad($days, 2, '0', STR_PAD_LEFT);
+if ($action === 'reconcile_detail') {
+    $member_id = isset($_GET['member_id']) ? (int)$_GET['member_id'] : 0;
     $project_id = isset($_GET['project_id']) ? (int)$_GET['project_id'] : 0;
-    $dataUid = $uid;
+    if ($member_id <= 0) { json_out(1, '参数错误'); }
+    $stmt = $pdo->prepare('SELECT id, name, phone, job_type, user_id FROM members WHERE id = :mid');
+    $stmt->execute(array(':mid' => $member_id));
+    $m = $stmt->fetch();
+    if (!$m) { json_out(1, '成员不存在'); }
+    $owner = (int)$m['user_id'];
+    if ($owner !== (int)$uid) {
+        $stmt = $pdo->prepare("SELECT 1 FROM project_access WHERE user_id = :uid AND owner_uid = :ow AND status = 'active' LIMIT 1");
+        $stmt->execute(array(':uid' => $uid, ':ow' => $owner));
+        if (!$stmt->fetchColumn()) { json_out(1, '无权访问该成员'); }
+    }
     if ($project_id > 0) {
-        $ctx = project_ctx($uid, $project_id);
-        if (!$ctx) { json_out(1, '无权访问该项目'); }
-        $dataUid = $ctx['owner_uid'];
+        $stmt = $pdo->prepare("SELECT 1 FROM projects WHERE id = :pid AND user_id = :uid
+                               UNION ALL
+                               SELECT 1 FROM project_access WHERE project_id = :pid2 AND user_id = :uid2 AND status = 'active'");
+        $stmt->execute(array(':pid' => $project_id, ':uid' => $uid, ':pid2' => $project_id, ':uid2' => $uid));
+        if (!$stmt->fetchColumn()) { json_out(1, '无权访问该项目'); }
     }
 
-    $stmt = $pdo->prepare('SELECT m.id, m.name, m.job_type FROM members m WHERE m.user_id = :uid AND m.status = 1 ORDER BY m.is_default DESC, m.id ASC');
-    $stmt->execute(array(':uid' => $dataUid));
-    $members = $stmt->fetchAll();
+    $wCond = $project_id > 0 ? ' AND r.project_id = :pidw' : '';
+    $eCond = $project_id > 0 ? ' AND r.project_id = :pide' : '';
+    $pCond = $project_id > 0 ? ' AND pay.project_id = :pidp' : '';
 
-    $sql = 'SELECT i.member_id, r.work_date, i.work_qty, i.overtime_qty
-            FROM work_record_items i
-            JOIN work_records r ON r.id = i.record_id
-            WHERE r.status = 1 AND r.user_id = :uid AND r.work_date BETWEEN :f AND :t';
-    $params = array(':uid' => $dataUid, ':f' => $first, ':t' => $last);
-    if ($project_id > 0) {
-        $sql .= ' AND r.project_id = :pid';
-        $params[':pid'] = $project_id;
-    }
-    $stmt = $pdo->prepare($sql);
+    $stmt = $pdo->prepare("SELECT r.work_date, r.work_type, i.attendance, i.work_qty, i.overtime_qty, i.amount, p.name AS project_name
+                           FROM work_record_items i
+                           JOIN work_records r ON r.id = i.record_id
+                           LEFT JOIN projects p ON p.id = r.project_id
+                           WHERE i.member_id = :mid AND r.user_id = :uid AND r.status = 1" . $wCond . "
+                           ORDER BY r.work_date DESC, r.id DESC LIMIT 500");
+    $params = array(':mid' => $member_id, ':uid' => $owner);
+    if ($project_id > 0) { $params[':pidw'] = $project_id; }
     $stmt->execute($params);
-    $cells = array();
-    foreach ($stmt->fetchAll() as $row) {
-        $d = (int)substr($row['work_date'], 8, 2);
-        $mid = (int)$row['member_id'];
-        if (!isset($cells[$mid])) { $cells[$mid] = array(); }
-        if (!isset($cells[$mid][$d])) { $cells[$mid][$d] = array('q' => 0, 'ot' => 0); }
-        $cells[$mid][$d]['q'] += (float)$row['work_qty'];
-        $cells[$mid][$d]['ot'] += (float)$row['overtime_qty'];
+    $works = array();
+    $qty = 0.0;
+    $earn = 0.0;
+    foreach ($stmt->fetchAll() as $r) {
+        $qty += (float)$r['work_qty'];
+        $earn += (float)$r['amount'];
+        $works[] = array(
+            'date' => $r['work_date'], 'project' => $r['project_name'], 'work_type' => $r['work_type'],
+            'attendance' => $r['attendance'], 'qty' => (float)$r['work_qty'],
+            'overtime' => (float)$r['overtime_qty'], 'amount' => (float)$r['amount'],
+        );
     }
 
-    // 本月付款（可按项目过滤）
-    $paySql = 'SELECT member_id, SUM(amount) AS amt FROM payments
-               WHERE user_id = :uid AND pay_date BETWEEN :f AND :t';
-    $payParams = array(':uid' => $dataUid, ':f' => $first, ':t' => $last);
-    if ($project_id > 0) {
-        $paySql .= ' AND project_id = :pid';
-        $payParams[':pid'] = $project_id;
-    }
-    $paySql .= ' GROUP BY member_id';
-    $stmt = $pdo->prepare($paySql);
-    $stmt->execute($payParams);
-    $payMap = array();
-    foreach ($stmt->fetchAll() as $row) {
-        $payMap[(int)$row['member_id']] = (float)$row['amt'];
-    }
-
-    $out = array();
-    $payTotal = 0;
-    $totals = array_fill(1, $days, array('q' => 0, 'ot' => 0));
-    foreach ($members as $m) {
-        $mid = (int)$m['id'];
-        $row = array('id' => $mid, 'name' => $m['name'], 'days' => array(), 'sum_q' => 0, 'sum_ot' => 0,
-            'pay_amount' => isset($payMap[$mid]) ? $payMap[$mid] : 0);
-        for ($d = 1; $d <= $days; $d++) {
-            $c = isset($cells[$mid][$d]) ? $cells[$mid][$d] : null;
-            $row['days'][$d] = $c ? array('q' => $c['q'], 'ot' => $c['ot']) : null;
-            if ($c) {
-                $row['sum_q'] += $c['q'];
-                $row['sum_ot'] += $c['ot'];
-                $totals[$d]['q'] += $c['q'];
-                $totals[$d]['ot'] += $c['ot'];
-            }
-        }
-        $payTotal += $row['pay_amount'];
-        $out[] = $row;
+    $stmt = $pdo->prepare("SELECT r.work_date, p.name AS project_name, SUM(e.amount) AS amount
+                           FROM record_expenses e
+                           JOIN work_records r ON r.id = e.record_id
+                           LEFT JOIN projects p ON p.id = r.project_id
+                           WHERE r.user_id = :uid AND r.status = 1
+                             AND EXISTS (SELECT 1 FROM work_record_items i2 WHERE i2.record_id = r.id AND i2.member_id = :mid)" . $eCond . "
+                           GROUP BY r.id, r.work_date, p.name
+                           ORDER BY r.work_date DESC LIMIT 500");
+    $params = array(':uid' => $owner, ':mid' => $member_id);
+    if ($project_id > 0) { $params[':pide'] = $project_id; }
+    $stmt->execute($params);
+    $expenses = array();
+    foreach ($stmt->fetchAll() as $r) {
+        $earn += (float)$r['amount'];
+        $expenses[] = array('date' => $r['work_date'], 'project' => $r['project_name'], 'amount' => (float)$r['amount']);
     }
 
-    json_out(0, 'ok', array('month' => $month, 'days' => $days, 'project_id' => $project_id,
-        'members' => $out, 'totals' => array_values($totals), 'pay_total' => $payTotal));
+    $stmt = $pdo->prepare("SELECT pay.pay_date, p.name AS project_name, pay.item_name, pay.pay_method, pay.amount, pay.remark
+                           FROM payments pay
+                           LEFT JOIN projects p ON p.id = pay.project_id
+                           WHERE pay.member_id = :mid AND pay.user_id = :uid" . $pCond . "
+                           ORDER BY pay.pay_date DESC, pay.id DESC LIMIT 500");
+    $params = array(':mid' => $member_id, ':uid' => $owner);
+    if ($project_id > 0) { $params[':pidp'] = $project_id; }
+    $stmt->execute($params);
+    $pays = array();
+    $paid = 0.0;
+    foreach ($stmt->fetchAll() as $r) {
+        $paid += (float)$r['amount'];
+        $pays[] = array(
+            'date' => $r['pay_date'], 'project' => $r['project_name'], 'item' => $r['item_name'],
+            'method' => $r['pay_method'], 'amount' => (float)$r['amount'], 'remark' => $r['remark'],
+        );
+    }
+
+    json_out(0, 'ok', array(
+        'member' => array('id' => (int)$m['id'], 'name' => $m['name'], 'phone' => $m['phone'], 'job' => $m['job_type']),
+        'totals' => array('qty' => $qty, 'earn' => $earn, 'paid' => $paid, 'unpaid' => $earn - $paid),
+        'works' => $works, 'expenses' => $expenses, 'pays' => $pays,
+    ));
+}
+
+if ($action === 'attendance') {
+    $start = isset($_GET['start']) ? trim($_GET['start']) : '';
+    $end = isset($_GET['end']) ? trim($_GET['end']) : '';
+    if ($start === '' || $end === '') {
+        $month = isset($_GET['month']) ? $_GET['month'] : date('Y-m');
+        if (!preg_match('/^\d{4}-\d{2}$/', $month)) { $month = date('Y-m'); }
+        $days = (int)date('t', strtotime($month . '-01'));
+        $start = $month . '-01';
+        $end = $month . '-' . str_pad($days, 2, '0', STR_PAD_LEFT);
+    }
+    $range = attendance_parse_range($start, $end);
+    if (!$range) { json_out(1, '日期范围不正确，最多可选 92 天'); }
+    $project_id = isset($_GET['project_id']) ? (int)$_GET['project_id'] : 0;
+    $data = attendance_data($pdo, $uid, $range[0], $range[1], $project_id);
+    if ($data === null) { json_out(1, '无权访问该项目'); }
+    json_out(0, 'ok', $data);
 }
 
 json_out(1, '未知操作');

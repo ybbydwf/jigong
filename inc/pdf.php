@@ -426,6 +426,106 @@ class SimplePdfCjk
         return $this;
     }
 
+    /**
+     * 超宽表格：左侧固定列 + 日期列横向分页，纵向按行分页
+     * @param string $title
+     * @param string $meta
+     * @param array  $leftHeaders 左侧固定列表头
+     * @param array  $dayHeaders  日期列表头
+     * @param array  $rows        每行 array('left' => array(...), 'days' => array(...))
+     * @param array  $leftWidths  左侧固定列宽度
+     * @param int    $dayWidth    日期列宽度
+     */
+    public function buildGrid($title, $meta, $leftHeaders, $dayHeaders, $rows, $leftWidths, $dayWidth = 26)
+    {
+        $margin = $this->margin;
+        $rowH = $this->rowH;
+        $leftW = array_sum($leftWidths);
+        $available = $this->pageW - 2 * $margin - $leftW;
+        $perDay = max(1, (int)floor($available / $dayWidth));
+        $dayCount = count($dayHeaders);
+        $indexChunks = $dayCount > 0 ? array_chunk(range(0, $dayCount - 1), $perDay) : array(array());
+
+        $tableTop = $this->pageH - 78;
+        $usable = $tableTop - 34;
+        $perPage = max(1, (int)floor($usable / $rowH) - 1);
+        $rowChunks = $rows ? array_chunk($rows, $perPage) : array(array());
+
+        $totalPages = count($rowChunks) * count($indexChunks);
+        $pageNo = 0;
+
+        foreach ($rowChunks as $pageRows) {
+            foreach ($indexChunks as $idx) {
+                $pageNo++;
+                $buf = "q\n";
+
+                $tw = $this->textWidth($title, 16);
+                $this->drawText($buf, ($this->pageW - $tw) / 2, $this->pageH - 40, 16, $title);
+                $metaLine = $meta;
+                if ($totalPages > 1) { $metaLine .= '   第 ' . $pageNo . '/' . $totalPages . ' 页'; }
+                $this->drawText($buf, $margin, $this->pageH - 58, 9, $metaLine);
+
+                $colWidths = array_merge($leftWidths, array_fill(0, count($idx), $dayWidth));
+                $colX = array();
+                $x = $margin;
+                foreach ($colWidths as $w) { $colX[] = $x; $x += $w; }
+                $tableW = $x - $margin;
+
+                /* 表头背景 */
+                $buf .= "0.93 0.95 0.98 rg\n";
+                $buf .= sprintf('%.2f %.2f %.2f %.2f re f', $margin, $tableTop - $rowH, $tableW, $rowH) . "\n";
+
+                $hy = $tableTop - 13;
+                foreach ($leftHeaders as $i => $h) {
+                    if (!isset($colX[$i]) || !isset($leftWidths[$i])) { break; }
+                    $this->drawText($buf, $colX[$i] + 3, $hy, 8, $h, $leftWidths[$i] - 4);
+                }
+                $base = count($leftWidths);
+                foreach ($idx as $k => $di) {
+                    if (!isset($colX[$base + $k])) { break; }
+                    $this->drawText($buf, $colX[$base + $k] + 1, $hy, 7, $dayHeaders[$di], $dayWidth - 2);
+                }
+
+                /* 数据行 */
+                $rowY = $tableTop - $rowH;
+                foreach ($pageRows as $r) {
+                    $rowY -= $rowH;
+                    $left = isset($r['left']) ? $r['left'] : array();
+                    foreach ($left as $i => $v) {
+                        if (!isset($colX[$i]) || !isset($leftWidths[$i])) { continue; }
+                        $text = $this->truncateToWidth((string)$v, 8, $leftWidths[$i] - 4);
+                        $this->drawText($buf, $colX[$i] + 3, $rowY + 5, 8, $text);
+                    }
+                    $days = isset($r['days']) ? $r['days'] : array();
+                    foreach ($idx as $k => $di) {
+                        $v = isset($days[$di]) ? $days[$di] : '';
+                        if ((string)$v === '') { continue; }
+                        $text = $this->truncateToWidth((string)$v, 7, $dayWidth - 2);
+                        $this->drawText($buf, $colX[$base + $k] + 1, $rowY + 5, 7, $text);
+                    }
+                }
+
+                /* 表格线 */
+                $buf .= "0.6 0.6 0.6 RG 0.5 w\n";
+                $rowsCount = count($pageRows) + 1;
+                for ($i = 0; $i <= $rowsCount; $i++) {
+                    $ly = $tableTop - $i * $rowH;
+                    $buf .= sprintf('%.2f %.2f m %.2f %.2f l S', $margin, $ly, $margin + $tableW, $ly) . "\n";
+                }
+                $verticalBottom = $tableTop - $rowsCount * $rowH;
+                $vx = $margin;
+                for ($i = 0; $i <= count($colWidths); $i++) {
+                    $buf .= sprintf('%.2f %.2f m %.2f %.2f l S', $vx, $tableTop, $vx, $verticalBottom) . "\n";
+                    if ($i < count($colWidths)) { $vx += $colWidths[$i]; }
+                }
+
+                $buf .= "Q\n";
+                $this->pages[] = $buf;
+            }
+        }
+        return $this;
+    }
+
     public function output()
     {
         $objects = array();

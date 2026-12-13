@@ -7,6 +7,8 @@
   var pending = [];
   var tab = 'flow';
   var keyword = '';
+  var projectId = 0;
+  var projects = [];
   var batchMode = false;
   var checked = {};
 
@@ -26,19 +28,60 @@
   function keyOf(f) { return f.record_id + '_' + f.member_id; }
 
   function match(f) {
+    if (projectId !== 0 && Number(f.project_id) !== projectId) { return false; }
     if (!keyword) { return true; }
     var k = keyword.toLowerCase();
     if ((f.member_name || '').toLowerCase().indexOf(k) !== -1) { return true; }
     return (f.project_name || '').toLowerCase().indexOf(k) !== -1;
   }
 
+  function payMatch(p) {
+    if (projectId !== 0 && Number(p.project_id) !== projectId) { return false; }
+    if (!keyword) { return true; }
+    var k = keyword.toLowerCase();
+    if ((p.member_name || '').toLowerCase().indexOf(k) !== -1) { return true; }
+    return (p.project_name || '').toLowerCase().indexOf(k) !== -1;
+  }
+
+  // 工天 / 金额 / 付款 / 剩余，跟随搜索与项目筛选
+  function updateSummary() {
+    var qty = 0;
+    var amount = 0;
+    var paid = 0;
+    flows.forEach(function (f) {
+      if (!match(f)) { return; }
+      qty += Number(f.work_qty) || 0;
+      amount += Number(f.amount) || 0;
+    });
+    pays.forEach(function (p) {
+      if (!payMatch(p)) { return; }
+      paid += Math.abs(Number(p.amount) || 0);
+    });
+    var left = amount - paid;
+    var d = $('sumDays');
+    var m = $('sumMoney');
+    var payEl = $('sumPay');
+    var leftEl = $('sumLeft');
+    if (d) { d.textContent = numText(qty); }
+    if (m) { m.textContent = money(amount); }
+    if (payEl) { payEl.textContent = money(paid); }
+    if (leftEl) {
+      leftEl.textContent = money(left);
+      leftEl.classList.toggle('neg', left < 0);
+    }
+  }
+
   function render() {
+    var sumBox = $('flowSum');
     if (tab === 'pending') {
+      if (sumBox) { sumBox.style.display = 'none'; }
       $('flowList').innerHTML = '';
       $('flowEmpty').style.display = 'none';
       renderPending();
       return;
     }
+    if (sumBox) { sumBox.style.display = 'flex'; }
+    updateSummary();
     $('pendingList').innerHTML = '';
     var groups = {};
     flows.forEach(function (f) {
@@ -46,11 +89,7 @@
       (groups[f.work_date] = groups[f.work_date] || []).push({ kind: 'work', data: f });
     });
     pays.forEach(function (p) {
-      if (keyword) {
-        var k = keyword.toLowerCase();
-        if ((p.member_name || '').toLowerCase().indexOf(k) === -1 &&
-            (p.project_name || '').toLowerCase().indexOf(k) === -1) { return; }
-      }
+      if (!payMatch(p)) { return; }
       (groups[p.pay_date] = groups[p.pay_date] || []).push({ kind: 'pay', data: p });
     });
     var dates = Object.keys(groups).sort().reverse();
@@ -171,10 +210,51 @@
     });
   }
 
+  function loadProjects() {
+    apiGet('admin/project_api.php?action=list').then(function (res) {
+      if (res.code !== 0) { return; }
+      projects = res.data || [];
+      renderProjPop();
+    });
+  }
+
+  function renderProjPop() {
+    var pop = $('flowProjPop');
+    if (!pop) { return; }
+    var list = [{ id: 0, name: '所有项目' }].concat(projects);
+    pop.innerHTML = list.map(function (p) {
+      var active = Number(p.id) === projectId ? ' active' : '';
+      return '<div class="proj-item' + active + '" data-pid="' + p.id + '" data-pname="' + escapeHtml(p.name) + '">' + escapeHtml(p.name) + '</div>';
+    }).join('');
+  }
+
+  function closeProjPop() {
+    var pop = $('flowProjPop');
+    if (pop) { pop.classList.remove('show'); }
+  }
+
   $('searchInput').addEventListener('input', function () {
     keyword = this.value.trim();
     render();
   });
+
+  $('flowProjBtn').addEventListener('click', function (e) {
+    e.stopPropagation();
+    var pop = $('flowProjPop');
+    if (pop) { pop.classList.toggle('show'); }
+  });
+
+  $('flowProjPop').addEventListener('click', function (e) {
+    var item = e.target.closest('.proj-item');
+    if (!item) { return; }
+    projectId = Number(item.getAttribute('data-pid')) || 0;
+    $('flowProjName').textContent = item.getAttribute('data-pname') || '所有项目';
+    closeProjPop();
+    renderProjPop();
+    render();
+  });
+
+  document.addEventListener('click', closeProjPop);
 
   $('flowTabs').addEventListener('click', function (e) {
     var b = e.target.closest('[data-tab]');
@@ -277,5 +357,6 @@
     });
   });
 
+  loadProjects();
   load();
 })();

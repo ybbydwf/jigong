@@ -1,9 +1,13 @@
 <template>
   <view class="page">
-    <view class="topbar">
+    <view class="flow-topbar">
       <view class="search">
         <input class="search-input" v-model="keyword" type="text" placeholder="搜索成员 / 项目"
           placeholder-class="search-ph" confirm-type="search" />
+      </view>
+      <view class="proj-btn" @tap="openProj">
+        <text class="proj-btn-text">{{ projShort() }}</text>
+        <text class="proj-arrow">▾</text>
       </view>
       <view class="batch-btn" @tap="toggleBatch">
         <text class="batch-btn-text">{{ batchMode ? '完成' : '批量删除' }}</text>
@@ -22,10 +26,23 @@
     <scroll-view class="scroll" :scroll-y="true">
       <view class="content">
         <view v-if="tab == 'flow'">
-        <view class="sum-card">
-          <text class="sum-label">当前流水合计（元）</text>
-          <text class="sum-num">{{ money(sumAmount) }}</text>
-          <text class="sum-sub">共 {{ groups.length.toString() }} 天</text>
+        <view class="sum-row">
+          <view class="sum-item">
+            <text class="sum-label">工天合计</text>
+            <text class="sum-num">{{ numText(workDays) }}</text>
+          </view>
+          <view class="sum-item">
+            <text class="sum-label">金额合计</text>
+            <text class="sum-num">{{ money(sumAmount) }}</text>
+          </view>
+          <view class="sum-item">
+            <text class="sum-label">付款合计</text>
+            <text class="sum-num sum-num-pay">{{ money(payTotal) }}</text>
+          </view>
+          <view class="sum-item sum-item-last">
+            <text class="sum-label">剩余</text>
+            <text class="sum-num" :class="leftAmount < 0 ? 'sum-num-neg' : ''">{{ money(leftAmount) }}</text>
+          </view>
         </view>
 
         <view class="group" v-for="(g, gi) in groups" :key="gi">
@@ -166,6 +183,21 @@
       </view>
     </view>
 
+    <view v-if="projVisible" class="mask" @tap="closeProj">
+      <view class="sheet" @tap.stop="noop">
+        <view class="sheet-head">
+          <text class="sheet-placeholder"></text>
+          <text class="sheet-title">选择项目</text>
+          <text class="sheet-placeholder"></text>
+        </view>
+        <scroll-view class="sheet-list" direction="vertical">
+          <view class="sheet-item" v-for="(p, pi) in projList" :key="'p'+pi" @tap="pickProj(pi)">
+            <text class="sheet-item-text" :class="p.id == projectId ? 'sheet-item-text-on' : ''">{{ p.name }}</text>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
     <view v-if="toastVisible" class="toast">
       <text class="toast-text">{{ toastText }}</text>
     </view>
@@ -180,6 +212,7 @@
   class FlowItem {
     recordId: number = 0
     memberId: number = 0
+    projectId: number = 0
     memberName: string = ''
     projectName: string = ''
     date: string = ''
@@ -194,6 +227,7 @@
 
   class PayItem {
     id: number = 0
+    projectId: number = 0
     memberName: string = ''
     projectName: string = ''
     amount: number = 0
@@ -247,6 +281,11 @@
     memberId: number = 0
   }
 
+  class ProjItem {
+    id: number = 0
+    name: string = ''
+  }
+
   const flows = ref<FlowItem[]>([])
   const pays = ref<PayItem[]>([])
   const pending = ref<PendingItem[]>([])
@@ -255,6 +294,10 @@
   const rejectId = ref(0)
   const checkedRows = ref<CheckedRow[]>([])
   const keyword = ref('')
+  const projectId = ref(0)
+  const projName = ref('所有项目')
+  const projList = ref<ProjItem[]>([])
+  const projVisible = ref(false)
   const batchMode = ref(false)
   const paySheetVisible = ref(false)
   const payAmount = ref(0)
@@ -279,6 +322,9 @@
         if (mn.indexOf(kw) < 0 && pn.indexOf(kw) < 0) {
           continue
         }
+      }
+      if (projectId.value != 0 && f.projectId != projectId.value) {
+        continue
       }
       let gi = -1
       for (let k = 0; k < gs.length; k++) {
@@ -318,6 +364,9 @@
         if (mn.indexOf(kw) < 0 && pn.indexOf(kw) < 0) {
           continue
         }
+      }
+      if (projectId.value != 0 && p.projectId != projectId.value) {
+        continue
       }
       let gi = -1
       for (let k = 0; k < gs.length; k++) {
@@ -359,13 +408,53 @@
     return gs
   })
 
+  // 当前流水合计：跟随搜索条件，只统计当前显示的记工金额
   const sumAmount = computed<number>(() => {
-    let s = 0
-    for (let i = 0; i < flows.value.length; i++) {
-      s += flows.value[i].amount
+    let s = 0.0
+    const gs = groups.value
+    for (let i = 0; i < gs.length; i++) {
+      const es = gs[i].entries
+      for (let k = 0; k < es.length; k++) {
+        if (es[k].kind == 'work') {
+          s += es[k].amount
+        }
+      }
     }
     return s
   })
+
+  // 实际工天数：只累加记工记录的工数，不把付款日、休息日算成一天
+  const workDays = computed<number>(() => {
+    let s = 0.0
+    const gs = groups.value
+    for (let i = 0; i < gs.length; i++) {
+      const es = gs[i].entries
+      for (let k = 0; k < es.length; k++) {
+        if (es[k].kind == 'work') {
+          s += es[k].workQty
+        }
+      }
+    }
+    return s
+  })
+
+  // 付款合计：当前筛选下所有付款金额之和
+  const payTotal = computed<number>(() => {
+    let s = 0.0
+    const gs = groups.value
+    for (let i = 0; i < gs.length; i++) {
+      const es = gs[i].entries
+      for (let k = 0; k < es.length; k++) {
+        if (es[k].kind == 'pay') {
+          s += es[k].amount
+        }
+      }
+    }
+    return s
+  })
+
+  // 剩余 = 金额合计 - 付款合计，可为负数
+  const leftAmount = computed<number>(() => sumAmount.value - payTotal.value)
 
   function money(n: number): string {
     return apiMoney(n)
@@ -447,6 +536,7 @@
         const f = new FlowItem()
         f.recordId = jNum(o, 'record_id')
         f.memberId = jNum(o, 'member_id')
+        f.projectId = jNum(o, 'project_id')
         f.memberName = jStr(o, 'member_name')
         f.projectName = jStr(o, 'project_name')
         f.date = jStr(o, 'work_date')
@@ -474,6 +564,7 @@
           const o = arr[i]
           const p = new PayItem()
           p.id = jNum(o, 'id')
+          p.projectId = jNum(o, 'project_id')
           p.memberName = jStr(o, 'member_name')
           p.projectName = jStr(o, 'project_name')
           p.amount = jNum(o, 'amount')
@@ -525,6 +616,61 @@
       pending.value = list
     }, (msg) => {
     })
+  }
+
+  function loadProjects() {
+    apiGet('/admin/project_api.php?action=list', null, (body) => {
+      if (!checkAuth(body)) {
+        return
+      }
+      if (jNum(body, 'code') != 0) {
+        return
+      }
+      const arr = jArr(body, 'data')
+      const list: ProjItem[] = []
+      const all = new ProjItem()
+      all.id = 0
+      all.name = '所有项目'
+      list.push(all)
+      for (let i = 0; i < arr.length; i++) {
+        const o = arr[i]
+        const p = new ProjItem()
+        p.id = jNum(o, 'id')
+        p.name = jStr(o, 'name')
+        list.push(p)
+      }
+      projList.value = list
+    }, (msg) => {
+    })
+  }
+
+  function projShort(): string {
+    const n = projName.value
+    if (n == '所有项目') {
+      return n
+    }
+    if (n.length > 7) {
+      return n.substring(0, 7) + '…'
+    }
+    return n
+  }
+
+  function openProj() {
+    projVisible.value = true
+  }
+
+  function closeProj() {
+    projVisible.value = false
+  }
+
+  function pickProj(index: number) {
+    if (index < 0 || index >= projList.value.length) {
+      return
+    }
+    const p = projList.value[index]
+    projectId.value = p.id
+    projName.value = p.name
+    projVisible.value = false
   }
 
   function pendingCountText(): string {
@@ -610,6 +756,7 @@
   }
 
   onShow(() => {
+    loadProjects()
     loadAll()
   })
 
@@ -733,8 +880,8 @@
     background-color: #f5f5f7;
   }
 
-  .topbar {
-    padding: 16rpx 24rpx;
+  .flow-topbar {
+    padding: 12rpx 20rpx;
     background-color: #ffffff;
     display: flex;
     flex-direction: row;
@@ -742,11 +889,12 @@
   }
 
   .search {
-    flex: 1;
-    height: 72rpx;
-    border-radius: 36rpx;
+    flex: none;
+    width: 260rpx;
+    height: 62rpx;
+    border-radius: 31rpx;
     background-color: #f4f5f7;
-    padding: 0 24rpx;
+    padding: 0 16rpx;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -754,22 +902,74 @@
 
   .search-input {
     flex: 1;
-    height: 72rpx;
-    font-size: 26rpx;
+    height: 62rpx;
+    font-size: 24rpx;
     color: #222226;
   }
 
   .search-ph {
     color: #b9b9bf;
+    font-size: 24rpx;
+  }
+
+  .proj-btn {
+    flex: 1;
+    max-width: 340rpx;
+    height: 62rpx;
+    margin-left: 12rpx;
+    padding: 0 16rpx;
+    border-radius: 31rpx;
+    background-color: #f4f5f7;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .proj-btn-text {
+    font-size: 22rpx;
+    color: #222226;
+  }
+
+  .proj-arrow {
+    font-size: 16rpx;
+    color: #8a8a92;
+    margin-left: 4rpx;
+  }
+
+  .sheet-list {
+    max-height: 620rpx;
+  }
+
+  .sheet-item {
+    height: 88rpx;
+    padding: 0 32rpx;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    border-bottom-width: 1rpx;
+    border-bottom-style: solid;
+    border-bottom-color: #f2f2f5;
+  }
+
+  .sheet-item-text {
     font-size: 26rpx;
+    color: #222226;
+  }
+
+  .sheet-item-text-on {
+    color: #2f6be6;
+    font-weight: 600;
   }
 
   .batch-btn {
-    padding: 10rpx 6rpx 10rpx 20rpx;
+    flex-shrink: 0;
+    margin-left: 12rpx;
+    padding: 8rpx 0;
   }
 
   .batch-btn-text {
-    font-size: 26rpx;
+    font-size: 22rpx;
     color: #2f6be6;
   }
 
@@ -782,18 +982,20 @@
   }
 
   .flow-tabs {
-    display: flex;
-    flex-direction: row;
-    padding: 0 28rpx;
+    flex-shrink: 0;
+    padding: 0 20rpx;
     background-color: #ffffff;
     border-bottom-width: 1rpx;
     border-bottom-style: solid;
     border-bottom-color: #f2f2f5;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
   }
 
   .flow-tab {
-    padding: 22rpx 0 18rpx 0;
-    margin-right: 44rpx;
+    padding: 18rpx 0 14rpx 0;
+    margin-right: 32rpx;
     border-bottom-width: 4rpx;
     border-bottom-style: solid;
     border-bottom-color: transparent;
@@ -804,7 +1006,7 @@
   }
 
   .flow-tab-text {
-    font-size: 29rpx;
+    font-size: 28rpx;
     color: #8a8a90;
   }
 
@@ -941,31 +1143,45 @@
     color: #e04747;
   }
 
-  .sum-card {
-    background-color: #ffffff;
-    border-radius: 20rpx;
-    padding: 30rpx 32rpx;
+  .sum-row {
+    display: flex;
+    flex-direction: row;
     margin-bottom: 20rpx;
+  }
+
+  .sum-item {
+    flex: 1;
+    min-width: 0;
+    margin-right: 10rpx;
+    padding: 18rpx 14rpx;
+    background-color: #ffffff;
+    border-radius: 16rpx;
     display: flex;
     flex-direction: column;
   }
 
+  .sum-item-last {
+    margin-right: 0;
+  }
+
   .sum-label {
-    font-size: 25rpx;
+    font-size: 21rpx;
     color: #9a9aa0;
   }
 
   .sum-num {
-    margin-top: 10rpx;
-    font-size: 52rpx;
-    color: #222226;
+    margin-top: 6rpx;
+    font-size: 28rpx;
+    color: #2f6be6;
     font-weight: 600;
   }
 
-  .sum-sub {
-    margin-top: 8rpx;
-    font-size: 23rpx;
-    color: #9a9aa0;
+  .sum-num-pay {
+    color: #e06a3c;
+  }
+
+  .sum-num-neg {
+    color: #e04747;
   }
 
   .group {

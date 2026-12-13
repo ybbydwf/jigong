@@ -4,14 +4,40 @@ require_login();
 page_head(array('title' => '流水', 'back' => 'index.php', 'page' => 'flow', 'nav' => false,
     'right' => '<button type="button" id="btnBatch" style="color:#2f6be6;font-size:15px">批量删除</button>'));
 ?>
-<div class="searchbar">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
-  <input type="text" id="searchInput" class="js-field" placeholder="搜索成员 / 项目">
+<div class="flow-toolbar">
+  <div class="seg-tabs" id="flowTabs">
+    <button class="seg-tab active" type="button" data-tab="flow">流水</button>
+    <button class="seg-tab" type="button" data-tab="pending">待确认<em class="tab-num" id="pendingNum"></em></button>
+  </div>
+  <div class="searchbar searchbar-strong">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
+    <input type="text" id="searchInput" class="js-field" placeholder="搜索成员 / 项目">
+  </div>
+  <div class="proj-pick">
+    <button type="button" class="flow-proj-btn" id="flowProjBtn">
+      <span class="flow-proj-name" id="flowProjName">所有项目</span><span class="proj-caret">▾</span>
+    </button>
+    <div class="proj-pop" id="flowProjPop"></div>
+  </div>
 </div>
 
-<div class="seg-tabs" id="flowTabs">
-  <button class="seg-tab active" type="button" data-tab="flow">流水</button>
-  <button class="seg-tab" type="button" data-tab="pending">待确认<em class="tab-num" id="pendingNum"></em></button>
+<div class="flow-sum" id="flowSum">
+  <div class="flow-sum-item">
+    <span class="flow-sum-label">工天合计</span>
+    <span class="flow-sum-num" id="sumDays">0</span>
+  </div>
+  <div class="flow-sum-item">
+    <span class="flow-sum-label">金额合计</span>
+    <span class="flow-sum-num" id="sumMoney">0.0</span>
+  </div>
+  <div class="flow-sum-item">
+    <span class="flow-sum-label">付款合计</span>
+    <span class="flow-sum-num flow-sum-pay" id="sumPay">0.0</span>
+  </div>
+  <div class="flow-sum-item">
+    <span class="flow-sum-label">剩余</span>
+    <span class="flow-sum-num" id="sumLeft">0.0</span>
+  </div>
 </div>
 
 <div id="flowList"></div>
@@ -35,4 +61,4 @@ page_head(array('title' => '流水', 'back' => 'index.php', 'page' => 'flow', 'n
   </div>
 </div>
 <?php
-page_end(array('js' => array('flow.js?v=5')));
+page_end(array('js' => array('flow.js?v=8')));

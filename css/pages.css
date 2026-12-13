@@ -156,14 +156,15 @@
 .add-img svg { width: 15px; height: 15px; }
 
 /* ---------- 流水 ---------- */
-.flow-group { margin-bottom: 10px; background: #fff; }
-.flow-date { padding: 10px 16px; font-size: 13px; color: var(--gray); background: #fafafb; display: flex; justify-content: space-between; }
+.flow-group { margin: 0 16px 10px; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 4px rgba(20, 30, 60, .05); }
+.flow-date { padding: 10px 16px; font-size: 13px; color: var(--gray); background: #fafafb; display: flex; justify-content: space-between; gap: 12px; }
+.flow-date span:last-child { text-align: right; }
 .flow-item { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border-top: 1px solid #f5f5f7; }
 .flow-item:first-child { border-top: 0; }
 .flow-main { flex: 1; min-width: 0; }
 .flow-title { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; }
 .flow-sub { margin-top: 4px; font-size: 12px; color: var(--gray); }
-.flow-amount { font-size: 16px; font-weight: 600; color: var(--text); }
+.flow-amount { font-size: 16px; font-weight: 600; color: var(--text); white-space: nowrap; }
 .flow-item.flow-pay { cursor: pointer; }
 .pay-tag { display: inline-block; padding: 1px 6px; border-radius: 6px; background: #fdecec; color: var(--red); font-size: 11px; font-weight: 400; }
 .flow-check { flex: none; }
@@ -171,7 +172,7 @@
 .flow-badge.rejected { background: #fdecec; color: var(--red); }
 .flow-resubmit { flex: none; border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 7px; padding: 4px 10px; font-size: 12px; }
 .tab-num { font-style: normal; margin-left: 3px; color: var(--red); }
-.pending-card { margin: 10px 12px; background: #fff; border-radius: 12px; padding: 14px 16px; }
+.pending-card { margin: 0 16px 10px; background: #fff; border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 4px rgba(20, 30, 60, .05); }
 .pending-head { display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 600; }
 .pending-sub { margin-top: 5px; font-size: 12px; color: var(--gray); }
 .pending-items { margin-top: 8px; font-size: 13px; color: #4a4a52; line-height: 1.8; }
@@ -277,6 +278,90 @@ body[data-page="members"] .page { padding-bottom: calc(96px + var(--safe-bottom)
 .period-bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; background: #fff; font-size: 14px; color: var(--text-2); }
 .period-bar .p-btn { color: var(--blue); font-size: 14px; }
 .period-bar .pb-left { display: flex; align-items: center; gap: 8px; }
+.period-bar .pb-date { width: 112px; border: 0; outline: none; background: transparent; color: var(--blue); font-size: 13px; padding: 0; }
+.period-bar .pb-sep { color: var(--gray); font-size: 13px; }
+@media (max-width: 420px) {
+  .period-bar { flex-wrap: wrap; row-gap: 8px; }
+  .period-bar .pb-date { width: 118px; }
+}
+
+/* 对账页：项目选择 */
+.rec-proj-bar { height: 50px; background: #fff; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; }
+.rec-proj-label { font-size: 14px; color: var(--gray); }
+.rec-proj-btn { border: 0; background: transparent; padding: 0; display: flex; align-items: center; gap: 4px; color: var(--blue); font-size: 15px; font-weight: 500; }
+
+/* 对账详情 */
+.rd-head { background: #fff; padding: 18px 16px; text-align: center; }
+.rd-head .rd-name { font-size: 17px; font-weight: 600; }
+.rd-head .rd-sub { margin-top: 6px; font-size: 13px; color: var(--gray); }
+.rd-sec { margin: 16px 16px 8px; font-size: 13px; color: var(--gray); }
+.flow-group .stat-row:first-child { border-top: 0; }
+.stat-row .s-right b.rd-pay-amt { color: #e06a3c; }
+.stat-row[data-mid] { cursor: pointer; }
+
+/* 流水页：醒目搜索框 */
+.searchbar-strong {
+  margin: 12px 16px;
+  padding: 0 14px;
+  height: 46px;
+  background: #fff;
+  border: 1.5px solid #d8e0f0;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(47, 107, 230, .08);
+}
+.searchbar-strong svg { width: 19px; height: 19px; color: var(--blue); }
+.searchbar-strong input { font-size: 15px; }
+.searchbar-strong:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(47, 107, 230, .12); }
+
+/* 流水页：页签 + 搜索 + 项目筛选同一行 */
+.flow-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: #fff;
+  border-bottom: 1px solid #f2f2f5;
+}
+.flow-toolbar .seg-tabs { flex: none; gap: 16px; padding: 0; background: transparent; border-bottom: 0; }
+.flow-toolbar .seg-tab { padding: 8px 0; font-size: 15px; }
+.flow-toolbar .seg-tab.active::after { bottom: 0; width: 18px; margin-left: -9px; }
+.flow-toolbar .searchbar { flex: 1; min-width: 0; height: 38px; margin: 0; padding: 0 12px; border-radius: 10px; }
+.flow-toolbar .searchbar-strong { border-width: 1px; border-color: #e3e6ee; background: #f7f8fa; box-shadow: none; }
+.flow-toolbar .searchbar-strong:focus-within { background: #fff; border-color: var(--blue); box-shadow: 0 0 0 2px rgba(47, 107, 230, .12); }
+.flow-toolbar .searchbar svg { width: 17px; height: 17px; }
+.flow-toolbar .searchbar input { font-size: 14px; }
+.flow-toolbar .flow-proj-btn { height: 38px; max-width: 104px; padding: 0 10px; border-width: 1px; border-color: #e3e6ee; border-radius: 10px; background: #f7f8fa; box-shadow: none; }
+.flow-toolbar .flow-proj-name { font-size: 13px; }
+.flow-proj-btn {
+  flex: none;
+  max-width: 120px;
+  height: 46px;
+  padding: 0 12px;
+  border: 1.5px solid #d8e0f0;
+  border-radius: 12px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-shadow: 0 2px 10px rgba(47, 107, 230, .08);
+}
+.flow-proj-name { font-size: 14px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 流水页：四项合计卡片 */
+.flow-sum { display: flex; gap: 8px; margin: 10px 16px; }
+.flow-sum-item { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; background: #fff; border-radius: 10px; box-shadow: 0 1px 3px rgba(20, 30, 60, .04); }
+.flow-sum-label { font-size: 11px; color: var(--gray); white-space: nowrap; }
+.flow-sum-num { font-size: clamp(13px, 3.2vw, 18px); font-weight: 700; color: var(--blue); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow-sum-pay { color: #e06a3c; }
+.flow-sum-num.neg { color: var(--red); }
+@media (max-width: 480px) {
+  .flow-toolbar { gap: 8px; }
+  .flow-toolbar .seg-tabs { gap: 12px; }
+  .flow-toolbar .flow-proj-btn { max-width: 92px; padding: 0 8px; }
+  .flow-sum { gap: 6px; }
+  .flow-sum-item { padding: 9px 8px; }
+  .flow-sum-label { font-size: 10px; }
+}
 .proj-pick { position: relative; }
 .proj-btn { border: 0; background: transparent; color: var(--blue); font-size: 14px; display: flex; align-items: center; gap: 4px; padding: 0; }
 .proj-caret { font-size: 12px; }

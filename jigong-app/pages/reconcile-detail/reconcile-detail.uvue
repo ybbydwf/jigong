@@ -1,0 +1,408 @@
+<template>
+  <view class="page">
+    <scroll-view class="scroll" :scroll-y="true">
+      <view class="content">
+        <view class="m-head">
+          <text class="m-name">{{ memberName }}</text>
+          <text class="m-sub">{{ memberSub }}</text>
+        </view>
+
+        <view class="sum-row">
+          <view class="sum-item">
+            <text class="sum-label">工天合计</text>
+            <text class="sum-num">{{ numText(totalQty) }}</text>
+          </view>
+          <view class="sum-item">
+            <text class="sum-label">金额合计</text>
+            <text class="sum-num">{{ money(totalEarn) }}</text>
+          </view>
+          <view class="sum-item">
+            <text class="sum-label">付款合计</text>
+            <text class="sum-num sum-num-pay">{{ money(totalPaid) }}</text>
+          </view>
+          <view class="sum-item sum-item-last">
+            <text class="sum-label">剩余</text>
+            <text class="sum-num" :class="totalLeft < 0 ? 'sum-num-neg' : ''">{{ money(totalLeft) }}</text>
+          </view>
+        </view>
+
+        <text class="sec-title">记工明细</text>
+        <view class="card" v-if="works.length > 0">
+          <view class="d-row" v-for="(w, wi) in works" :key="'w'+wi">
+            <view class="d-left">
+              <text class="d-main">{{ w.date }} · {{ typeText(w.workType) }}</text>
+              <text class="d-sub">{{ workSub(w) }}</text>
+            </view>
+            <text class="d-amt">{{ money(w.amount) }}</text>
+          </view>
+        </view>
+        <view class="card" v-else>
+          <view class="empty-box">
+            <text class="empty-text">暂无记工</text>
+          </view>
+        </view>
+
+        <view v-if="expenses.length > 0">
+          <text class="sec-title">其他费用</text>
+          <view class="card">
+            <view class="d-row" v-for="(e, ei) in expenses" :key="'e'+ei">
+              <view class="d-left">
+                <text class="d-main">{{ e.date }} · 费用</text>
+                <text class="d-sub">{{ e.project }}</text>
+              </view>
+              <text class="d-amt">{{ money(e.amount) }}</text>
+            </view>
+          </view>
+        </view>
+
+        <text class="sec-title">付款明细</text>
+        <view class="card" v-if="pays.length > 0">
+          <view class="d-row" v-for="(p, pi) in pays" :key="'p'+pi">
+            <view class="d-left">
+              <text class="d-main">{{ p.date }} · {{ p.item }}</text>
+              <text class="d-sub">{{ paySub(p) }}</text>
+            </view>
+            <text class="d-amt d-amt-pay">-{{ money(p.amount) }}</text>
+          </view>
+        </view>
+        <view class="card" v-else>
+          <view class="empty-box">
+            <text class="empty-text">暂无付款</text>
+          </view>
+        </view>
+
+        <view class="bottom-space"></view>
+      </view>
+    </scroll-view>
+
+    <view v-if="toastVisible" class="toast">
+      <text class="toast-text">{{ toastText }}</text>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  import { ref, computed } from 'vue'
+  import { onLoad } from '@dcloudio/uni-app'
+  import { apiGet, jNum, jStr, jArr, money as apiMoney, numText as apiNumText, checkAuth } from '@/utils/api.uts'
+
+  class DWork {
+    date: string = ''
+    project: string = ''
+    workType: string = ''
+    qty: number = 0
+    overtime: number = 0
+    amount: number = 0
+  }
+
+  class DExp {
+    date: string = ''
+    project: string = ''
+    amount: number = 0
+  }
+
+  class DPay {
+    date: string = ''
+    project: string = ''
+    item: string = ''
+    method: string = ''
+    amount: number = 0
+  }
+
+  const memberId = ref(0)
+  const projectId = ref(0)
+  const memberName = ref('')
+  const memberSub = ref('')
+  const totalQty = ref(0.0)
+  const totalEarn = ref(0.0)
+  const totalPaid = ref(0.0)
+  const works = ref<DWork[]>([])
+  const expenses = ref<DExp[]>([])
+  const pays = ref<DPay[]>([])
+  const toastVisible = ref(false)
+  const toastText = ref('')
+
+  const totalLeft = computed<number>(() => totalEarn.value - totalPaid.value)
+
+  function money(n: number): string {
+    return apiMoney(n)
+  }
+
+  function numText(n: number): string {
+    return apiNumText(n)
+  }
+
+  function typeText(t: string): string {
+    if (t == 'hour') {
+      return '小时工'
+    }
+    if (t == 'piece') {
+      return '计量/件'
+    }
+    if (t == 'short') {
+      return '短工'
+    }
+    return '点工'
+  }
+
+  function workSub(w: DWork): string {
+    let s = numText(w.qty)
+    if (w.workType == 'hour') {
+      s = s + '小时'
+    } else {
+      s = s + '个工'
+    }
+    if (w.overtime > 0) {
+      s = s + ' · 加班' + numText(w.overtime)
+    }
+    if (w.project != '') {
+      s = s + ' · ' + w.project
+    }
+    return s
+  }
+
+  function paySub(p: DPay): string {
+    let s = p.method
+    if (p.project != '') {
+      if (s != '') {
+        s = p.project + ' · ' + s
+      } else {
+        s = p.project
+      }
+    }
+    return s
+  }
+
+  function showToast(msg: string) {
+    toastText.value = msg
+    toastVisible.value = true
+    setTimeout(() => {
+      toastVisible.value = false
+    }, 2200)
+  }
+
+  function load() {
+    const url = '/admin/stat_api.php?action=reconcile_detail&member_id=' + memberId.value.toString() + '&project_id=' + projectId.value.toString()
+    apiGet(url, null, (body) => {
+      if (!checkAuth(body)) {
+        return
+      }
+      if (jNum(body, 'code') != 0) {
+        showToast(jStr(body, 'msg'))
+        return
+      }
+      const d = body.get('data')
+      if (d == null) {
+        return
+      }
+      const data = d as UTSJSONObject
+      const mem = data.get('member')
+      if (mem != null) {
+        const mo = mem as UTSJSONObject
+        memberName.value = jStr(mo, 'name')
+        const job = jStr(mo, 'job')
+        const phone = jStr(mo, 'phone')
+        let sub = job
+        if (phone != '') {
+          if (sub != '') {
+            sub = sub + ' · ' + phone
+          } else {
+            sub = phone
+          }
+        }
+        memberSub.value = sub
+      }
+      const tt = data.get('totals')
+      if (tt != null) {
+        const to = tt as UTSJSONObject
+        totalQty.value = jNum(to, 'qty')
+        totalEarn.value = jNum(to, 'earn')
+        totalPaid.value = jNum(to, 'paid')
+      }
+      const arrW = jArr(data, 'works')
+      const listW: DWork[] = []
+      for (let i = 0; i < arrW.length; i++) {
+        const o = arrW[i]
+        const w = new DWork()
+        w.date = jStr(o, 'date')
+        w.project = jStr(o, 'project')
+        w.workType = jStr(o, 'work_type')
+        w.qty = jNum(o, 'qty')
+        w.overtime = jNum(o, 'overtime')
+        w.amount = jNum(o, 'amount')
+        listW.push(w)
+      }
+      works.value = listW
+
+      const arrE = jArr(data, 'expenses')
+      const listE: DExp[] = []
+      for (let i = 0; i < arrE.length; i++) {
+        const o = arrE[i]
+        const e = new DExp()
+        e.date = jStr(o, 'date')
+        e.project = jStr(o, 'project')
+        e.amount = jNum(o, 'amount')
+        listE.push(e)
+      }
+      expenses.value = listE
+
+      const arrP = jArr(data, 'pays')
+      const listP: DPay[] = []
+      for (let i = 0; i < arrP.length; i++) {
+        const o = arrP[i]
+        const p = new DPay()
+        p.date = jStr(o, 'date')
+        p.project = jStr(o, 'project')
+        p.item = jStr(o, 'item')
+        p.method = jStr(o, 'method')
+        p.amount = jNum(o, 'amount')
+        listP.push(p)
+      }
+      pays.value = listP
+    }, (msg) => {
+      showToast(msg)
+    })
+  }
+
+  onLoad(() => {
+    const rawMid = uni.getStorageSync('reconcile_member_id')
+    if (rawMid != null && typeof rawMid == 'number') {
+      memberId.value = rawMid as number
+    }
+    const rawPid = uni.getStorageSync('reconcile_project_id')
+    if (rawPid != null && typeof rawPid == 'number') {
+      projectId.value = rawPid as number
+    }
+    load()
+  })
+</script>
+
+<style>
+  .page {
+    flex: 1;
+    background-color: #f5f5f7;
+  }
+
+  .scroll {
+    flex: 1;
+  }
+
+  .content {
+    padding: 20rpx 24rpx 0 24rpx;
+  }
+
+  .m-head {
+    padding: 8rpx 8rpx 20rpx 8rpx;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .m-name {
+    font-size: 38rpx;
+    font-weight: 600;
+    color: #222226;
+  }
+
+  .m-sub {
+    margin-top: 8rpx;
+    font-size: 23rpx;
+    color: #9a9aa0;
+  }
+
+  .sum-row {
+    display: flex;
+    flex-direction: row;
+    margin-bottom: 20rpx;
+  }
+
+  .sum-item {
+    flex: 1;
+    min-width: 0;
+    margin-right: 10rpx;
+    padding: 18rpx 14rpx;
+    background-color: #ffffff;
+    border-radius: 16rpx;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sum-item-last {
+    margin-right: 0;
+  }
+
+  .sum-label {
+    font-size: 21rpx;
+    color: #9a9aa0;
+  }
+
+  .sum-num {
+    margin-top: 6rpx;
+    font-size: 28rpx;
+    color: #2f6be6;
+    font-weight: 600;
+  }
+
+  .sum-num-pay {
+    color: #e06a3c;
+  }
+
+  .sum-num-neg {
+    color: #e04747;
+  }
+
+  .sec-title {
+    margin: 24rpx 8rpx 14rpx 8rpx;
+    font-size: 25rpx;
+    color: #8a8a92;
+  }
+
+  .card {
+    background-color: #ffffff;
+    border-radius: 20rpx;
+    overflow: hidden;
+  }
+
+  .d-row {
+    min-height: 104rpx;
+    padding: 18rpx 28rpx;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom-width: 1rpx;
+    border-bottom-style: solid;
+    border-bottom-color: #f2f2f5;
+  }
+
+  .d-left {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .d-main {
+    font-size: 28rpx;
+    color: #222226;
+  }
+
+  .d-sub {
+    margin-top: 6rpx;
+    font-size: 22rpx;
+    color: #9a9aa0;
+  }
+
+  .d-amt {
+    margin-left: 16rpx;
+    font-size: 28rpx;
+    color: #222226;
+    font-weight: 500;
+  }
+
+  .d-amt-pay {
+    color: #e06a3c;
+  }
+
+  .bottom-space {
+    height: 40rpx;
+  }
+</style>

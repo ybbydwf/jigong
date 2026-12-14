@@ -11,7 +11,7 @@
       "path": "pages/lock/lock",
       "style": {
         "navigationStyle": "custom",
-        "backgroundColorContent": "#12224d"
+        "backgroundColorContent": "#f7f8fa"
       }
     },
     {

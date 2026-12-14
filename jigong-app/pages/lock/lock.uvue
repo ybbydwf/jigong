@@ -1,11 +1,15 @@
 <template>
   <view class="lock-page">
-    <view class="content-block">
+    <view class="lock-body">
+      <text class="brand-name">记工</text>
       <view class="verify-circle" @tap="doStartAuth">
         <image class="verify-logo" src="/static/images/logo.png" mode="aspectFill"></image>
       </view>
       <text class="status-text">{{ statusText }}</text>
       <text class="tip-text">{{ tipText }}</text>
+    </view>
+    <view class="footer" @tap="goLogin">
+      <text class="footer-text">使用密码登录</text>
     </view>
   </view>
 </template>
@@ -119,7 +123,7 @@
         return
       }
       doCheckSupport()
-    }, 300)
+    }, 200)
   })
 </script>
 
@@ -129,32 +133,40 @@
     background-color: #f7f8fa;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
   }
 
-  .content-block {
+  .lock-body {
+    flex: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
-    margin-bottom: 120rpx;
+    justify-content: center;
+    padding-bottom: 120rpx;
+  }
+
+  .brand-name {
+    font-size: 40rpx;
+    color: #222226;
+    font-weight: 600;
+    letter-spacing: 6rpx;
+    margin-bottom: 80rpx;
   }
 
   .verify-circle {
-    width: 152rpx;
-    height: 152rpx;
-    border-radius: 76rpx;
+    width: 180rpx;
+    height: 180rpx;
+    border-radius: 90rpx;
     overflow: hidden;
     background-color: #eef1f5;
   }
 
   .verify-logo {
-    width: 152rpx;
-    height: 152rpx;
+    width: 180rpx;
+    height: 180rpx;
   }
 
   .status-text {
-    margin-top: 48rpx;
+    margin-top: 56rpx;
     font-size: 34rpx;
     color: #2b2b2b;
     font-weight: 500;
@@ -166,5 +178,17 @@
     font-size: 24rpx;
     color: #9a9a9a;
     text-align: center;
+  }
+
+  .footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-bottom: 90rpx;
+  }
+
+  .footer-text {
+    font-size: 28rpx;
+    color: #2f6be6;
   }
 </style>

@@ -12,6 +12,12 @@
 # 本地源码备份
 /基本功能app源码.zip
 
+# 工具临时文件与编译安装包
+/.workbuddy/
+/.sheet-materials/
+/.icons_sheet.png
+/*.apk
+
 # 操作系统文件
 .DS_Store
 Thumbs.db

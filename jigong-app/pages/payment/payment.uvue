@@ -19,6 +19,13 @@
           </view>
         </view>
 
+        <view class="searchbar">
+          <view class="search">
+            <input class="search-input" v-model="keyword" type="text" placeholder="姓名 / 手机号"
+              placeholder-class="search-ph" confirm-type="search" @input="onKeywordInput" />
+          </view>
+        </view>
+
         <view v-if="by != 'records'">
           <view class="card" v-if="groups.length > 0">
             <view class="group" v-for="(g, gi) in groups" :key="g.key">
@@ -57,14 +64,14 @@
           </view>
           <view class="card" v-else>
             <view class="empty-box">
-              <text class="empty-text">暂无数据</text>
+              <text class="empty-text">{{ keyword == '' ? '暂无数据' : '没有找到匹配的人员' }}</text>
             </view>
           </view>
         </view>
 
         <view v-if="by == 'records'">
-          <view class="card" v-if="records.length > 0">
-            <view class="rec-row" v-for="(r, idx) in records" :key="r.id" @tap="openRecord(r)">
+          <view class="card" v-if="shownRecords.length > 0">
+            <view class="rec-row" v-for="(r, idx) in shownRecords" :key="r.id" @tap="openRecord(r)">
               <view class="rec-left">
                 <view class="rec-line">
                   <text class="rec-name">{{ r.memberName }}</text>
@@ -80,7 +87,7 @@
           </view>
           <view class="card" v-else>
             <view class="empty-box">
-              <text class="empty-text">暂无数据</text>
+              <text class="empty-text">{{ keyword == '' ? '暂无数据' : '没有找到匹配的记录' }}</text>
             </view>
           </view>
         </view>
@@ -264,7 +271,7 @@
 </template>
 
 <script setup lang="uts">
-  import { ref } from 'vue'
+  import { ref, computed } from 'vue'
   import { onShow } from '@dcloudio/uni-app'
   import { apiGet, apiPost, jNum, jStr, jObj, jArr, money as apiMoney, todayStr, checkAuth, s2d } from '@/utils/api.uts'
 
@@ -278,6 +285,7 @@
   class TreeRow {
     memberId: number = 0
     memberName: string = ''
+    memberPhone: string = ''
     isDefault: number = 0
     projectId: number = 0
     projectName: string = ''
@@ -298,6 +306,7 @@
   class PayRec {
     id: number = 0
     memberName: string = ''
+    memberPhone: string = ''
     projectName: string = ''
     amount: number = 0
     payDate: string = ''
@@ -308,6 +317,7 @@
   }
 
   const by = ref('worker')
+  const keyword = ref('')
   const headTotal = ref(0)
   const treeRows = ref<TreeRow[]>([])
   const groups = ref<PayGroup[]>([])
@@ -371,6 +381,13 @@
   function noop() {
   }
 
+  function onKeywordInput(e: UniInputEvent) {
+    keyword.value = e.detail.value
+    if (by.value != 'records') {
+      buildGroups()
+    }
+  }
+
   function isOpen(key: string): boolean {
     for (let i = 0; i < expandedKeys.value.length; i++) {
       if (expandedKeys.value[i] == key) {
@@ -397,11 +414,59 @@
     expandedKeys.value = out
   }
 
+  function matchKeywordRow(r: TreeRow): boolean {
+    const kw = keyword.value.trim().toLowerCase()
+    if (kw == '') {
+      return true
+    }
+    if (r.memberName.toLowerCase().indexOf(kw) >= 0) {
+      return true
+    }
+    if (r.memberPhone.indexOf(kw) >= 0) {
+      return true
+    }
+    if (r.projectName.toLowerCase().indexOf(kw) >= 0) {
+      return true
+    }
+    return false
+  }
+
+  function matchKeywordRec(r: PayRec): boolean {
+    const kw = keyword.value.trim().toLowerCase()
+    if (kw == '') {
+      return true
+    }
+    if (r.memberName.toLowerCase().indexOf(kw) >= 0) {
+      return true
+    }
+    if (r.memberPhone.indexOf(kw) >= 0) {
+      return true
+    }
+    if (r.projectName.toLowerCase().indexOf(kw) >= 0) {
+      return true
+    }
+    return false
+  }
+
+  // 已付记录按关键词过滤后展示
+  const shownRecords = computed<PayRec[]>(() => {
+    const out: PayRec[] = []
+    for (let i = 0; i < records.value.length; i++) {
+      if (matchKeywordRec(records.value[i])) {
+        out.push(records.value[i])
+      }
+    }
+    return out
+  })
+
   function buildGroups() {
     const result: PayGroup[] = []
     const keys: string[] = []
     for (let i = 0; i < treeRows.value.length; i++) {
       const r = treeRows.value[i]
+      if (!matchKeywordRow(r)) {
+        continue
+      }
       let key = ''
       let gname = ''
       if (by.value == 'project') {
@@ -458,6 +523,7 @@
         const r = new TreeRow()
         r.memberId = jNum(o, 'member_id')
         r.memberName = jStr(o, 'member_name')
+        r.memberPhone = jStr(o, 'member_phone')
         r.isDefault = jNum(o, 'is_default')
         r.projectId = jNum(o, 'project_id')
         r.projectName = jStr(o, 'project_name')
@@ -492,6 +558,7 @@
         const r = new PayRec()
         r.id = jNum(o, 'id')
         r.memberName = jStr(o, 'member_name')
+        r.memberPhone = jStr(o, 'member_phone')
         r.projectName = jStr(o, 'project_name')
         r.amount = jNum(o, 'amount')
         r.payDate = jStr(o, 'pay_date')
@@ -932,6 +999,36 @@
     font-size: 26rpx;
     color: #2f6be6;
     font-weight: 600;
+  }
+
+  .searchbar {
+    padding: 4rpx 24rpx 16rpx 24rpx;
+    background-color: #f5f5f7;
+  }
+
+  .search {
+    height: 72rpx;
+    border-radius: 36rpx;
+    background-color: #ffffff;
+    border-width: 1rpx;
+    border-style: solid;
+    border-color: #e3e6ee;
+    padding: 0 24rpx;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .search-input {
+    flex: 1;
+    height: 72rpx;
+    font-size: 26rpx;
+    color: #222226;
+  }
+
+  .search-ph {
+    color: #b9b9bf;
+    font-size: 26rpx;
   }
 
   .card {

@@ -70,21 +70,21 @@
             </view>
           </view>
           <view class="card" v-if="records.length > 0">
-            <view class="rec-row" v-for="(r, idx) in records" :key="r.id" @tap="openDetail(r.id)">
+            <view class="rec-row" v-for="(r, idx) in records" :key="idx" @tap="openDayFlow(r)">
               <view class="rec-left">
                 <text class="rec-date">{{ r.date }}</text>
                 <text class="rec-name">{{ r.projectName }}</text>
-                <text class="rec-members">{{ r.memberText }}</text>
               </view>
               <view class="rec-right">
                 <text class="rec-amount">{{ money(r.total) }}</text>
                 <text class="rec-unit">元</text>
+                <text class="rec-arrow">›</text>
               </view>
             </view>
           </view>
           <view class="card" v-else>
             <view class="empty-box">
-              <text class="empty-text">还没有记工，点“记一笔”开始</text>
+              <text class="empty-text">最近 8 天还没有记工，点“记一笔”开始</text>
             </view>
           </view>
         </view>
@@ -114,9 +114,9 @@
 
   class RecordRow {
     id: number = 0
+    projectId: number = 0
     date: string = ''
     projectName: string = ''
-    memberText: string = ''
     total: number = 0
   }
 
@@ -226,8 +226,9 @@
     })
   }
 
+  // 最近 8 天（含今天）的记工，按「日期 + 项目」合并成一条，只显示当天总金额
   function loadRecent() {
-    apiGet('/admin/record_api.php?action=list&limit=8', null, (body) => {
+    apiGet('/admin/record_api.php?action=list&limit=200&days=8', null, (body) => {
       if (!checkAuth(body)) {
         return
       }
@@ -239,21 +240,28 @@
       const list: RecordRow[] = []
       for (let i = 0; i < arr.length; i++) {
         const o = arr[i]
-        const items = jArr(o, 'items')
-        let names = ''
-        for (let j = 0; j < items.length; j++) {
-          if (j > 0) {
-            names += '、'
+        const d = jStr(o, 'work_date')
+        const pid = jNum(o, 'project_id')
+        const pname = jStr(o, 'project_name')
+        const amt = jNum(o, 'total')
+        let hit = -1
+        for (let k = 0; k < list.length; k++) {
+          if (list[k].date == d && list[k].projectId == pid) {
+            hit = k
+            break
           }
-          names += jStr(items[j], 'member_name')
         }
-        const rr = new RecordRow()
-        rr.id = jNum(o, 'id')
-        rr.date = jStr(o, 'work_date')
-        rr.projectName = jStr(o, 'project_name')
-        rr.memberText = names
-        rr.total = jNum(o, 'total')
-        list.push(rr)
+        if (hit >= 0) {
+          list[hit].total = list[hit].total + amt
+        } else {
+          const rr = new RecordRow()
+          rr.id = jNum(o, 'id')
+          rr.projectId = pid
+          rr.date = d
+          rr.projectName = pname
+          rr.total = amt
+          list.push(rr)
+        }
       }
       records.value = list
     }, (msg) => {
@@ -289,11 +297,13 @@
     }
   }
 
-  function openDetail(recordId: number) {
-    uni.setStorageSync('detail_record_id', recordId)
-    uni.setStorageSync('detail_member_id', 0)
+  // 点击某天的记工：跳到流水页并定位到当天（同时带上项目），流水页可一键取消筛选
+  function openDayFlow(r: RecordRow) {
+    uni.setStorageSync('flow_focus_date', r.date)
+    uni.setStorageSync('flow_focus_project_id', r.projectId)
+    uni.setStorageSync('flow_focus_project_name', r.projectName)
     uni.navigateTo({
-      url: '/pages/flow-detail/flow-detail'
+      url: '/pages/flow/flow'
     })
   }
 </script>
@@ -509,8 +519,8 @@
   }
 
   .rec-row {
-    min-height: 116rpx;
-    padding: 22rpx 28rpx;
+    min-height: 96rpx;
+    padding: 20rpx 28rpx;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -527,7 +537,7 @@
   }
 
   .rec-date {
-    font-size: 24rpx;
+    font-size: 23rpx;
     color: #9a9aa0;
   }
 
@@ -535,12 +545,6 @@
     margin-top: 6rpx;
     font-size: 29rpx;
     color: #222226;
-  }
-
-  .rec-members {
-    margin-top: 6rpx;
-    font-size: 23rpx;
-    color: #9a9aa0;
   }
 
   .rec-right {
@@ -559,6 +563,12 @@
     margin-left: 4rpx;
     font-size: 22rpx;
     color: #9a9aa0;
+  }
+
+  .rec-arrow {
+    margin-left: 12rpx;
+    font-size: 30rpx;
+    color: #c4c4cc;
   }
 
   .bottom-space {

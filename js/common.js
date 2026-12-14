@@ -155,4 +155,20 @@
     mask.addEventListener('click', function () { mask.remove(); });
     document.body.appendChild(mask);
   };
+
+  /* ---------- PC 侧栏收起 / 展开（记忆偏好） ---------- */
+  var sideToggle = document.getElementById('sideToggle');
+  if (sideToggle) {
+    try {
+      if (localStorage.getItem('jigong_sidebar_collapsed') === '1') {
+        document.body.classList.add('sidebar-collapsed');
+      }
+    } catch (e) {}
+    sideToggle.addEventListener('click', function () {
+      document.body.classList.toggle('sidebar-collapsed');
+      try {
+        localStorage.setItem('jigong_sidebar_collapsed', document.body.classList.contains('sidebar-collapsed') ? '1' : '0');
+      } catch (e) {}
+    });
+  }
 })();

@@ -1,8 +1,8 @@
 {
 	"name": "记工",
 	"appid": "__UNI__EE4A11F",
-	"description": "天山记工安卓客户端（uni-app x）",
-	"versionName": "1.0.1.1",
+	"description": "一套针对工地记工、考勤和工资场景结算的完整应用程序",
+	"versionName": "1.0.1.3",
 	"versionCode": "1",
 	"transformPx": false,
 	"vueVersion": "3",
@@ -36,10 +36,10 @@
 				"armeabi-v7a"
 			],
 			"icons": {
-				"hdpi": "C:/Users/ybbyd/Desktop/01/豆包.png",
-				"xhdpi": "C:/Users/ybbyd/Desktop/01/豆包.png",
-				"xxhdpi": "C:/Users/ybbyd/Desktop/01/豆包.png",
-				"xxxhdpi": "C:/Users/ybbyd/Desktop/01/豆包.png"
+				"hdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/tp/logo.png",
+				"xhdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/tp/logo.png",
+				"xxhdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/tp/logo.png",
+				"xxxhdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/tp/logo.png"
 			},
 			"splashScreens": {
 				"default": {
@@ -48,7 +48,9 @@
 					"xxxhdpi": "C:/Users/ybbyd/Desktop/01/豆包 (1).png"
 				}
 			},
-			"modules": {}
+			"modules": {
+				"uni-barcode-scanning": {}
+			}
 		}
 	},
 	"app-ios": {

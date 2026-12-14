@@ -73,6 +73,35 @@ function qty_text($qty)
     return num_text($qty) . '个工';
 }
 
+/** 由身份证号计算周岁年龄（按当前日期），无效返回 0；不写入数据库 */
+function id_card_age($idCard)
+{
+    $id = preg_replace('/\s+/', '', (string)$idCard);
+    $year = 0; $month = 0; $day = 0;
+    if (preg_match('/^\d{17}[\dXx]$/', $id)) {
+        $year  = (int)substr($id, 6, 4);
+        $month = (int)substr($id, 10, 2);
+        $day   = (int)substr($id, 12, 2);
+    } elseif (preg_match('/^\d{15}$/', $id)) {
+        $year  = 1900 + (int)substr($id, 6, 2);
+        $month = (int)substr($id, 8, 2);
+        $day   = (int)substr($id, 10, 2);
+    } else {
+        return 0;
+    }
+    if ($year < 1900 || $year > (int)date('Y') || !checkdate($month, $day, $year)) {
+        return 0;
+    }
+    $today = date('Ymd');
+    $birth = (int)date('Ymd', mktime(0, 0, 0, $month, $day, $year));
+    if ($birth > (int)$today) { return 0; }
+    $age = (int)date('Y') - $year;
+    if ((int)date('md', mktime(0, 0, 0, $month, $day, $year)) > (int)date('md')) {
+        $age--;
+    }
+    return max(0, $age);
+}
+
 /** 生成上传目录（相对站点根目录） */
 function save_upload($fileField, $subDir = 'uploads')
 {

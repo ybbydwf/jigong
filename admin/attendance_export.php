@@ -141,9 +141,11 @@ function send_download($data, $mime, $asciiName, $cnName)
 }
 
 $headers = array_merge(array('姓名', '类型', '汇总'), $dayLabels);
+$meta = '日期：' . $start . ' 至 ' . $end . '    项目：' . $projName . '    导出：' . date('Y-m-d H:i')
+    . '    单元格：正工工数[+加班小时]';
 
 if ($format === 'excel') {
-    $bin = build_simple_xlsx('考勤表', $headers, $excelRows);
+    $bin = build_simple_xlsx('考勤表', $headers, $excelRows, $meta);
     if ($bin === '') {
         header('HTTP/1.1 500 Internal Server Error');
         header('Content-Type: text/plain; charset=utf-8');
@@ -164,10 +166,9 @@ if ($fontPath === '') {
 }
 
 try {
-    $meta = '日期：' . $start . ' 至 ' . $end . '    项目：' . $projName . '    导出：' . date('Y-m-d H:i')
-        . '    单元格：正工工数[+加班小时]';
     $pdf = new SimplePdfCjk($fontPath);
-    $bin = $pdf->buildGrid('考勤表', $meta, array('姓名', '类型', '汇总'), $dayLabels, $pdfRows, array(78, 38, 92), 26)->output();
+    // 每页放满 31 天：压缩左侧列与日期列宽，A4 横向一页容纳 31 天，第 32 天起换页
+    $bin = $pdf->buildGrid('考勤表', $meta, array('姓名', '类型', '汇总'), $dayLabels, $pdfRows, array(62, 34, 68), 20, 31)->output();
 } catch (Exception $e) {
     header('HTTP/1.1 500 Internal Server Error');
     header('Content-Type: text/plain; charset=utf-8');

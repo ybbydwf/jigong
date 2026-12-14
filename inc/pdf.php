@@ -436,13 +436,14 @@ class SimplePdfCjk
      * @param array  $leftWidths  左侧固定列宽度
      * @param int    $dayWidth    日期列宽度
      */
-    public function buildGrid($title, $meta, $leftHeaders, $dayHeaders, $rows, $leftWidths, $dayWidth = 26)
+    public function buildGrid($title, $meta, $leftHeaders, $dayHeaders, $rows, $leftWidths, $dayWidth = 26, $maxDaysPerPage = 0)
     {
         $margin = $this->margin;
         $rowH = $this->rowH;
         $leftW = array_sum($leftWidths);
         $available = $this->pageW - 2 * $margin - $leftW;
         $perDay = max(1, (int)floor($available / $dayWidth));
+        if ($maxDaysPerPage > 0 && $perDay > $maxDaysPerPage) { $perDay = $maxDaysPerPage; }
         $dayCount = count($dayHeaders);
         $indexChunks = $dayCount > 0 ? array_chunk(range(0, $dayCount - 1), $perDay) : array(array());
 

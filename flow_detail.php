@@ -43,4 +43,4 @@ window.DETAIL_IDS = { record_id: <?php echo $recordId; ?>, member_id: <?php echo
 window.HOURS_PER_WORKDAY = <?php echo HOURS_PER_WORKDAY; ?>;
 </script>
 <?php
-page_end(array('js' => array('flow_detail.js?v=5')));
+page_end(array('js' => array('flow_detail.js?v=6')));

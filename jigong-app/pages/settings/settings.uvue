@@ -54,7 +54,7 @@
           </view>
         </view>
 
-        <view class="card">
+        <view v-if="appVersion != ''" class="card">
           <view class="row">
             <text class="row-label">版本</text>
             <text class="row-value">{{ appVersion }}</text>
@@ -86,21 +86,28 @@
   const focusKey = ref('')
   const toastVisible = ref(false)
   const toastText = ref('')
-  // 界面版本号直接读取 manifest.json 的 versionName，读取失败时回退
-  const appVersion = ref('v1.0.1.1')
+  // 版本号读取 manifest.json 的 versionName；uni-app x 不支持 plus 对象，
+  // 改用 uni.getAppBaseInfo()。读取失败或为空时不显示版本行，不使用回退值。
+  const appVersion = ref('')
+
+  function readAppVersion(): string {
+    try {
+      const info = uni.getAppBaseInfo()
+      const v = info.appVersion
+      if (v != null && v.toString().trim() != '') {
+        return 'v' + v.toString().trim()
+      }
+    } catch (e) {
+    }
+    return ''
+  }
 
   onLoad((options) => {
     serverInput.value = serverBase()
     username.value = getStr('user_name', '')
     phone.value = getStr('user_phone', '')
     fpEnabled.value = getBool('fp_enabled', true)
-    try {
-      const v = plus.runtime.version
-      if (v != '') {
-        appVersion.value = 'v' + v
-      }
-    } catch (e) {
-    }
+    appVersion.value = readAppVersion()
   })
 
   function showToast(msg: string) {

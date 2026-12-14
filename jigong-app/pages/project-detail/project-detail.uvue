@@ -269,6 +269,8 @@
   }
 
   function openMembers() {
+    // 成员管理按项目隔离：把当前项目带过去，添加/查看成员都归属该项目
+    uni.setStorageSync('member_project_id', projectId.value)
     uni.navigateTo({
       url: '/pages/member/member'
     })

@@ -35,18 +35,26 @@ if ($action === 'list') {
         if (!$ctx) { json_out(1, '无权访问该项目'); }
         $dataUid = $ctx['owner_uid'];
     }
-    $stmt = $pdo->prepare('SELECT m.id, m.name, m.phone, m.job_type, m.avatar, m.is_default,
+    // 按项目隔离：只返回「归属该项目」或「通用成员(project_id=0，历史遗留)」；
+    // 不传 project_id 时保持旧行为（返回该用户全部成员），兼容旧版 App。
+    $where = 'm.user_id = :uid AND m.status = 1';
+    $params = array(':uid' => $dataUid);
+    if ($projectId > 0) {
+        $where .= ' AND (m.project_id = :pid OR m.project_id = 0)';
+        $params[':pid'] = $projectId;
+    }
+    $stmt = $pdo->prepare('SELECT m.id, m.name, m.phone, m.job_type, m.avatar, m.is_default, m.id_card,
                            COALESCE(j.daily_wage, 0) AS wage, COALESCE(j.hours_per_unit, 0) AS hours
                            FROM members m
                            LEFT JOIN job_types j ON j.user_id = m.user_id AND j.name = m.job_type
-                           WHERE m.user_id = :uid AND m.status = 1
+                           WHERE ' . $where . '
                            ORDER BY m.is_default DESC, m.id ASC');
-    $stmt->execute(array(':uid' => $dataUid));
+    $stmt->execute($params);
     json_out(0, 'ok', array_map(function ($m) {
         return array(
             'id' => (int)$m['id'], 'name' => $m['name'], 'phone' => $m['phone'],
             'jobType' => (string)$m['job_type'], 'wage' => (float)$m['wage'],
-            'hours' => (float)$m['hours'],
+            'hours' => (float)$m['hours'], 'age' => id_card_age($m['id_card']),
             'avatar' => $m['avatar'], 'isDefault' => (int)$m['is_default'] === 1,
         );
     }, $stmt->fetchAll()));
@@ -60,7 +68,7 @@ if ($action === 'get') {
     json_out(0, 'ok', array(
         'id' => (int)$m['id'], 'name' => $m['name'], 'phone' => $m['phone'],
         'jobType' => (string)$m['job_type'], 'avatar' => $m['avatar'],
-        'idCard' => (string)$m['id_card'],
+        'idCard' => (string)$m['id_card'], 'age' => id_card_age($m['id_card']),
         'bankCard' => (string)$m['bank_card'], 'bankName' => (string)$m['bank_name'],
         'bankCode' => (string)$m['bank_code'], 'bankCardPhoto' => (string)$m['bank_card_photo'],
         'idCardFront' => (string)$m['id_card_front'], 'idCardBack' => (string)$m['id_card_back'],
@@ -84,12 +92,15 @@ if ($action === 'add') {
     $bankName = isset($input['bank_name']) ? trim($input['bank_name']) : '';
     $bankCode = isset($input['bank_code']) ? trim($input['bank_code']) : '';
     $idCard = isset($input['id_card']) ? trim($input['id_card']) : '';
+    $projectId = isset($input['project_id']) ? (int)$input['project_id'] : 0;
     if ($name === '') { json_out(1, '请输入姓名'); }
     if ($phone !== '' && !preg_match('/^\d{11}$/', $phone)) { json_out(1, '手机号需为 11 位'); }
-    $stmt = $pdo->prepare('INSERT INTO members (user_id, name, phone, job_type, id_card, bank_card, bank_name, bank_code, bank_card_photo, id_card_front, id_card_back, is_default, status)
-                           VALUES (:uid, :n, :p, :j, :idc, :bc, :bn, :bcode, :bphoto, :front, :back, 0, 1)');
+    // 指定项目时校验权限，成员归属该项目；未指定则保持通用成员(project_id=0)，兼容旧版 App
+    if ($projectId > 0 && !project_ctx($uid, $projectId)) { json_out(1, '无权访问该项目'); }
+    $stmt = $pdo->prepare('INSERT INTO members (project_id, user_id, name, phone, job_type, id_card, bank_card, bank_name, bank_code, bank_card_photo, id_card_front, id_card_back, is_default, status)
+                           VALUES (:pid, :uid, :n, :p, :j, :idc, :bc, :bn, :bcode, :bphoto, :front, :back, 0, 1)');
     $stmt->execute(array(
-        ':uid' => $uid, ':n' => mb_substr($name, 0, 20), ':p' => $phone, ':j' => mb_substr($job, 0, 20),
+        ':pid' => $projectId, ':uid' => $uid, ':n' => mb_substr($name, 0, 20), ':p' => $phone, ':j' => mb_substr($job, 0, 20),
         ':idc' => mb_substr($idCard, 0, 18),
         ':bc' => mb_substr($bankCard, 0, 30), ':bn' => mb_substr($bankName, 0, 100), ':bcode' => mb_substr($bankCode, 0, 30),
         ':bphoto' => clean_image_path(isset($input['bank_card_photo']) ? $input['bank_card_photo'] : ''),
@@ -232,6 +243,7 @@ if ($action === 'applications') {
         return array(
             'id' => (int)$r['id'], 'name' => $r['name'], 'phone' => $r['phone'],
             'job_type' => $r['job_type'], 'project_name' => (string)$r['project_name'],
+            'age' => id_card_age($r['id_card']),
             'id_card' => $r['id_card'], 'bank_card' => $r['bank_card'],
             'bank_name' => $r['bank_name'], 'bank_code' => $r['bank_code'],
             'bank_card_photo' => (string)$r['bank_card_photo'],
@@ -256,10 +268,12 @@ if ($action === 'approve') {
         $memberId = (int)$stmt->fetchColumn();
     }
     if ($memberId <= 0) {
-        $stmt = $pdo->prepare('INSERT INTO members (user_id, name, phone, job_type, id_card, bank_card, bank_name, bank_code, bank_card_photo, id_card_front, id_card_back, is_default, status)
-                               VALUES (:uid, :n, :p, :j, :idc, :bc, :bn, :bcode, :bphoto, :front, :back, 0, 1)');
+        // 报成员来自项目专属链接，确认后归属到报名时所选项目
+        $appProjectId = (int)$app['project_id'];
+        $stmt = $pdo->prepare('INSERT INTO members (project_id, user_id, name, phone, job_type, id_card, bank_card, bank_name, bank_code, bank_card_photo, id_card_front, id_card_back, is_default, status)
+                               VALUES (:pid, :uid, :n, :p, :j, :idc, :bc, :bn, :bcode, :bphoto, :front, :back, 0, 1)');
         $stmt->execute(array(
-            ':uid' => $uid, ':n' => $app['name'], ':p' => $app['phone'], ':j' => $app['job_type'],
+            ':pid' => $appProjectId, ':uid' => $uid, ':n' => $app['name'], ':p' => $app['phone'], ':j' => $app['job_type'],
             ':idc' => $app['id_card'], ':bc' => $app['bank_card'], ':bn' => $app['bank_name'], ':bcode' => $app['bank_code'],
             ':bphoto' => $app['bank_card_photo'], ':front' => $app['id_card_front'], ':back' => $app['id_card_back'],
         ));

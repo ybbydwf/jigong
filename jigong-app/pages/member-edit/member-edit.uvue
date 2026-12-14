@@ -124,6 +124,7 @@
   }
 
   const memberId = ref(0)
+  const projectId = ref(0)
   const name = ref('')
   const phone = ref('')
   const jobType = ref('')
@@ -257,6 +258,13 @@
       id = raw as number
     }
     memberId.value = id
+    // 成员归属项目由入口带入，新增成员时写入该项目（无需用户再选）
+    const rawPid = uni.getStorageSync('member_edit_project_id')
+    let pid = 0
+    if (rawPid != null && typeof rawPid == 'number') {
+      pid = rawPid as number
+    }
+    projectId.value = pid
     loadJobs()
     loadMember()
   })
@@ -299,6 +307,7 @@
     const bcodeVal = bankCode.value.trim()
     let url = '/admin/member_api.php?action=add'
     let params: UTSJSONObject = {
+      project_id: projectId.value,
       name: nm,
       phone: ph,
       job_type: jobType.value,

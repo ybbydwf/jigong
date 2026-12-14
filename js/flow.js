@@ -27,11 +27,16 @@
 
   function keyOf(f) { return f.record_id + '_' + f.member_id; }
 
+  function matchPerson(row, k) {
+    if ((row.member_name || '').toLowerCase().indexOf(k) !== -1) { return true; }
+    return (row.member_phone || '').toLowerCase().indexOf(k) !== -1;
+  }
+
   function match(f) {
     if (projectId !== 0 && Number(f.project_id) !== projectId) { return false; }
     if (!keyword) { return true; }
     var k = keyword.toLowerCase();
-    if ((f.member_name || '').toLowerCase().indexOf(k) !== -1) { return true; }
+    if (matchPerson(f, k)) { return true; }
     return (f.project_name || '').toLowerCase().indexOf(k) !== -1;
   }
 
@@ -39,7 +44,7 @@
     if (projectId !== 0 && Number(p.project_id) !== projectId) { return false; }
     if (!keyword) { return true; }
     var k = keyword.toLowerCase();
-    if ((p.member_name || '').toLowerCase().indexOf(k) !== -1) { return true; }
+    if (matchPerson(p, k)) { return true; }
     return (p.project_name || '').toLowerCase().indexOf(k) !== -1;
   }
 
@@ -105,45 +110,51 @@
       var dayTotal = 0;
       var dayPay = 0;
       groups[date].sort(function (a, b) { return (a.kind === 'pay' ? 1 : 0) - (b.kind === 'pay' ? 1 : 0); });
+      var cols = '<div class="flow-cols">' +
+        '<span></span><span>成员</span><span>类型</span><span>项目</span><span>工时 / 备注</span><span>工天</span><span>金额</span><span></span>' +
+      '</div>';
       var rows = groups[date].map(function (entry) {
         if (entry.kind === 'pay') {
           var p = entry.data;
           dayPay += Number(p.amount) || 0;
-          var psub = [p.project_name || '未选项目', p.item_name, p.pay_method, p.remark].filter(Boolean).join(' · ');
+          var psub = [p.item_name, p.pay_method, p.remark].filter(Boolean).join(' · ');
           return '<div class="flow-item flow-pay" data-pay="' + p.id + '">' +
-            '<div class="flow-main">' +
-              '<div class="flow-title"><span class="pay-tag">付款</span>' + escapeHtml(p.member_name || '成员已删除') + '</div>' +
-              '<div class="flow-sub">' + escapeHtml(psub) + '</div>' +
-            '</div>' +
-            '<div class="flow-amount" style="color:var(--red)">-' + money(p.amount) + '</div>' +
+            '<span class="f-col f-check"></span>' +
+            '<span class="f-col f-name"><span class="pay-tag">付款</span>' + escapeHtml(p.member_name || '成员已删除') + '</span>' +
+            '<span class="f-col f-type">付款</span>' +
+            '<span class="f-col f-project">' + escapeHtml(p.project_name || '未选项目') + '</span>' +
+            '<span class="f-col f-summary">' + escapeHtml(psub) + '</span>' +
+            '<span class="f-col f-qty">—</span>' +
+            '<span class="f-col f-amount pay">-' + money(p.amount) + '</span>' +
+            '<span class="f-col f-action"></span>' +
           '</div>';
         }
         var f = entry.data;
         dayTotal += Number(f.amount) || 0;
-        var sub = typeText(f.work_type) + ' · 上班：' + attText(f) +
-          ' · 加班：' + numText(f.overtime) + '小时 · ' + (f.project_name || '');
         var k = keyOf(f);
         var badge = '';
         if (Number(f.status) === 0) { badge = '<span class="flow-badge">待确认</span>'; }
         else if (Number(f.status) === 2) { badge = '<span class="flow-badge rejected">已驳回</span>'; }
         var resubmit = (Number(f.status) === 2 && f.is_mine) ?
           '<button class="flow-resubmit" type="button" data-resubmit="' + f.record_id + '">重新提交</button>' : '';
+        var summary = '上班 ' + attText(f) + (Number(f.overtime) ? ' · 加班 ' + numText(f.overtime) + 'h' : '');
         return '<div class="flow-item" data-record="' + f.record_id + '" data-member="' + f.member_id + '">' +
-          (batchMode ? '<input class="flow-check" type="checkbox" data-check="' + k + '"' + (checked[k] ? ' checked' : '') + '>' : '') +
-          '<div class="flow-main">' +
-            '<div class="flow-title">' + escapeHtml(f.member_name || '') + ' ' + badge + '</div>' +
-            '<div class="flow-sub">' + escapeHtml(sub) + '</div>' +
-          '</div>' +
-          '<div class="flow-amount">' + money(f.amount) + '</div>' +
-          resubmit +
+          '<span class="f-col f-check">' + (batchMode ? '<input class="flow-check" type="checkbox" data-check="' + k + '"' + (checked[k] ? ' checked' : '') + '>' : '') + '</span>' +
+          '<span class="f-col f-name">' + escapeHtml(f.member_name || '') + ' ' + badge + '</span>' +
+          '<span class="f-col f-type">' + escapeHtml(typeText(f.work_type)) + '</span>' +
+          '<span class="f-col f-project">' + escapeHtml(f.project_name || '') + '</span>' +
+          '<span class="f-col f-summary">' + escapeHtml(summary) + '</span>' +
+          '<span class="f-col f-qty">' + numText(f.work_qty) + '</span>' +
+          '<span class="f-col f-amount">' + money(f.amount) + '</span>' +
+          '<span class="f-col f-action">' + resubmit + '</span>' +
         '</div>';
       }).join('');
 
       html += '<div class="flow-group">' +
         '<div class="flow-date"><span>' + date + '</span><span>合计 ' + money(dayTotal) +
-        (dayPay > 0 ? ' · <em style="font-style:normal;color:var(--red)">付款 -' + money(dayPay) + '</em>' : '') +
+        (dayPay > 0 ? ' · <em style="font-style:normal;color:var(--danger)">付款 -' + money(dayPay) + '</em>' : '') +
         '</span></div>' +
-        rows + '</div>';
+        cols + rows + '</div>';
     });
     $('flowList').innerHTML = html;
   }

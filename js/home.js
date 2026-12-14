@@ -1,4 +1,4 @@
-/* 首页：按项目统计饼图 */
+/* 首页：工钱总览 + 项目账目 */
 (function () {
   'use strict';
 
@@ -21,22 +21,64 @@
     if (selected[p.id] === undefined) { selected[p.id] = true; }
   });
 
+  /* 金额：千分位，最多两位小数，去掉多余的 0 */
+  function fmt(n) {
+    var v = Math.round((Number(n) || 0) * 100) / 100;
+    var s = Math.abs(v).toFixed(2);
+    if (s.indexOf('.') > -1) {
+      s = s.replace(/0+$/, '').replace(/\.$/, '');
+    }
+    var parts = s.split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (v < 0 ? '-' : '') + parts.join('.');
+  }
+
+  function pickedCount() {
+    var n = 0;
+    projects.forEach(function (p) { if (selected[p.id]) { n++; } });
+    return n;
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(selected)); } catch (err) {}
+  }
+
   function renderProjects() {
     var box = $('homeProjects');
     if (!projects.length) {
-      box.innerHTML = '<span style="font-size:13px;color:#b3b3ba">还没有项目，去「项目管理」创建</span>';
+      box.innerHTML = '<p class="ledger-empty">还没有项目。<a href="project.php">去项目管理建一个</a>，建好之后这里会列出每个项目的工钱。</p>';
       return;
     }
-    box.innerHTML = projects.map(function (p) {
-      return '<label class="home-member chk">' +
-        '<input type="checkbox" data-id="' + p.id + '"' + (selected[p.id] ? ' checked' : '') + '>' +
-        '<span class="box"></span>' +
-        '<span>' + escapeHtml(p.name) + '</span>' +
-        '</label>';
+
+    var html = '<div class="lrow lrow-head">' +
+      '<span>项目</span><span>累计工钱</span><span>已付</span><span>未付</span>' +
+      '</div>';
+
+    html += projects.map(function (p) {
+      var earn = Number(p.earn) || 0;
+      var paid = Number(p.paid) || 0;
+      var unpaid = Math.max(0, earn - paid);
+      var pct = earn > 0 ? Math.min(100, Math.max(0, paid / earn * 100)) : 0;
+
+      return '<label class="lrow">' +
+        '<span class="lrow-pick">' +
+          '<span class="chk"><input type="checkbox" data-id="' + p.id + '"' + (selected[p.id] ? ' checked' : '') + '><span class="box"></span></span>' +
+          '<span class="lrow-name"><b>' + escapeHtml(p.name) + '</b>' +
+            '<span class="lrow-bar' + (earn > 0 ? '' : ' is-empty') + '"><i style="width:' + pct.toFixed(1) + '%"></i></span>' +
+          '</span>' +
+        '</span>' +
+        '<span class="lrow-nums">' +
+          '<span class="lrow-num" data-label="累计">' + fmt(earn) + '</span>' +
+          '<span class="lrow-num" data-label="已付">' + fmt(paid) + '</span>' +
+          '<span class="lrow-num' + (unpaid > 0 ? ' is-unpaid' : '') + '" data-label="未付">' + fmt(unpaid) + '</span>' +
+        '</span>' +
+      '</label>';
     }).join('');
+
+    box.innerHTML = html;
   }
 
-  function renderPie() {
+  function renderSum() {
     var earn = 0;
     var paid = 0;
     projects.forEach(function (p) {
@@ -44,25 +86,42 @@
       earn += Number(p.earn) || 0;
       paid += Number(p.paid) || 0;
     });
-    var total = earn;
     var unpaid = Math.max(0, earn - paid);
-    var pct = total > 0 ? Math.min(100, Math.max(0, paid / total * 100)) : 0;
+    var pct = earn > 0 ? Math.min(100, Math.max(0, paid / earn * 100)) : 0;
+    var picked = pickedCount();
 
-    $('pie').style.background = 'conic-gradient(#2f6be6 0 ' + pct + '%, #ffe2cc ' + pct + '% 100%)';
-    $('pieTotal').textContent = numText(total);
-    $('piePaid').textContent = numText(paid);
-    $('pieUnpaid').textContent = numText(unpaid);
+    $('pieTotal').textContent = fmt(earn);
+    $('piePaid').textContent = fmt(paid);
+    $('pieUnpaid').textContent = fmt(unpaid);
+    $('ledgerFill').style.width = pct.toFixed(1) + '%';
+    $('ledgerScope').textContent = projects.length
+      ? '已选 ' + picked + ' / ' + projects.length + ' 个项目'
+      : '';
+
+    var all = $('btnAllProjects');
+    if (all) {
+      all.textContent = (projects.length && picked === projects.length) ? '取消全选' : '全选';
+    }
   }
 
   renderProjects();
-  renderPie();
+  renderSum();
 
   $('homeProjects').addEventListener('change', function (e) {
     var input = e.target;
     if (!input || input.tagName !== 'INPUT') { return; }
     selected[input.getAttribute('data-id')] = input.checked;
-    try { localStorage.setItem(KEY, JSON.stringify(selected)); } catch (err) {}
-    renderPie();
+    save();
+    renderSum();
+  });
+
+  $('btnAllProjects').addEventListener('click', function () {
+    if (!projects.length) { return; }
+    var turnOn = pickedCount() !== projects.length;
+    projects.forEach(function (p) { selected[p.id] = turnOn; });
+    save();
+    renderProjects();
+    renderSum();
   });
 
   $('btnShare').addEventListener('click', function () {

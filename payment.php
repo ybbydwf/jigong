@@ -6,6 +6,10 @@ page_head(array('title' => '付款', 'back' => 'index.php', 'page' => 'payment')
 <div class="stat-head">
   <div class="stat-money" id="payTotal">0.0</div>
   <div class="stat-label" id="payLabel">未付</div>
+  <div class="searchbar pay-searchbar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
+    <input type="text" id="paySearch" class="js-field" placeholder="搜索姓名 / 手机号">
+  </div>
 </div>
 
 <div class="segmented" id="payTabs">
@@ -64,4 +68,4 @@ page_head(array('title' => '付款', 'back' => 'index.php', 'page' => 'payment')
   </div>
 </div>
 <?php
-page_end(array('js' => array('stat.js?v=3')));
+page_end(array('js' => array('stat.js?v=4')));

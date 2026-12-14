@@ -12,6 +12,7 @@
   /* ================= 付款 ================= */
   if (page === 'payment') {
     var by = 'worker';
+    var keyword = '';
     var treeRows = [];
     var recordRows = [];
     var expanded = {};
@@ -47,11 +48,19 @@
       });
     }
 
+    function matchKeyword(r) {
+      if (!keyword) { return true; }
+      return (r.member_name || '').toLowerCase().indexOf(keyword) !== -1 ||
+        (r.member_phone || '').indexOf(keyword) !== -1 ||
+        (r.project_name || '').toLowerCase().indexOf(keyword) !== -1;
+    }
+
     function groupRows() {
       var groups = [];
       var map = {};
       treeRows.forEach(function (r) {
         if (by === 'project' && r.project_id === 0) { return; }
+        if (!matchKeyword(r)) { return; }
         var key = by === 'project' ? ('p' + r.project_id) : ('m' + r.member_id);
         if (!map[key]) {
           map[key] = { key: key, name: by === 'project' ? r.project_name : r.member_name, rows: [] };
@@ -66,6 +75,7 @@
       var groups = groupRows();
       if (!groups.length) {
         $('payList').innerHTML = '';
+        $('payEmpty').textContent = keyword ? '没有找到匹配的人员' : '暂无数据';
         $('payEmpty').style.display = '';
         return;
       }
@@ -110,13 +120,15 @@
     }
 
     function renderRecords() {
-      if (!recordRows.length) {
+      var shown = recordRows.filter(matchKeyword);
+      if (!shown.length) {
         $('payList').innerHTML = '';
+        $('payEmpty').textContent = keyword ? '没有找到匹配的记录' : '暂无数据';
         $('payEmpty').style.display = '';
         return;
       }
       $('payEmpty').style.display = 'none';
-      $('payList').innerHTML = recordRows.map(function (r) {
+      $('payList').innerHTML = shown.map(function (r) {
         var sub = [r.pay_date, r.project_name || '未选项目', r.pay_method, r.remark].filter(Boolean).join(' · ');
         return '<div class="stat-row" data-pay="' + r.id + '">' +
           '<div class="s-main"><div class="s-name">' + escapeHtml(r.member_name || '') +
@@ -135,6 +147,11 @@
       Array.prototype.forEach.call($('payTabs').children, function (b) { b.classList.remove('active'); });
       tab.classList.add('active');
       loadPay();
+    });
+
+    $('paySearch').addEventListener('input', function (e) {
+      keyword = e.target.value.trim().toLowerCase();
+      if (by === 'records') { renderRecords(); } else { renderTree(); }
     });
 
     $('payList').addEventListener('click', function (e) {
@@ -293,6 +310,7 @@
   if (page === 'reconcile') {
     var recProjectId = 0;
     var recProjects = [];
+    var recRows = [];
 
     function renderRecSum(rows) {
       var qty = 0, earn = 0, paid = 0;
@@ -309,23 +327,50 @@
       $('recSumLeft').classList.toggle('neg', left < 0);
     }
 
+    function renderRecList() {
+      var kw = ($('recSearchInput').value || '').trim().toLowerCase();
+      var rows = recRows;
+      if (kw) {
+        rows = rows.filter(function (r) {
+          return String(r.name || '').toLowerCase().indexOf(kw) !== -1 ||
+                 String(r.sub || '').indexOf(kw) !== -1;
+        });
+      }
+      if (!rows.length) {
+        $('recList').innerHTML = '';
+        $('recEmpty').textContent = kw ? '没有匹配的成员' : '暂无数据';
+        $('recEmpty').style.display = '';
+        return;
+      }
+      $('recEmpty').style.display = 'none';
+      var projName = ($('recProjName').textContent || '').trim();
+      var hasProj = projName && projName !== '所有项目';
+      $('recList').innerHTML = rows.map(function (r) {
+        var phone = String(r.sub || '').trim();
+        var phoneHtml = phone
+          ? '<a class="s-sub s-tel" href="tel:' + escapeHtml(phone) + '">' + escapeHtml(phone) + '</a>'
+          : '';
+        var parts = [];
+        if (hasProj) { parts.push(escapeHtml(projName)); }
+        parts.push('工天 ' + numText(r.qty));
+        parts.push('工钱 ' + money(r.earn));
+        parts.push('已付 ' + money(r.paid));
+        return '<div class="stat-row" data-mid="' + r.id + '">' +
+          '<div class="s-main">' +
+            '<div class="s-name">' + escapeHtml(r.name) + '</div>' +
+            phoneHtml +
+            '<div class="s-meta">' + parts.join(' · ') + '</div>' +
+          '</div>' +
+          '<div class="s-right"><b>' + money(r.unpaid) + '</b>未付</div>' +
+        '</div>';
+      }).join('');
+    }
+
     function loadRec() {
       apiGet('admin/stat_api.php?action=reconcile&by=member&project_id=' + recProjectId).then(function (res) {
-        var rows = (res.code === 0 && res.data) || [];
-        renderRecSum(rows);
-        if (!rows.length) {
-          $('recList').innerHTML = '';
-          $('recEmpty').style.display = '';
-          return;
-        }
-        $('recEmpty').style.display = 'none';
-        $('recList').innerHTML = rows.map(function (r) {
-          var sub = r.sub ? '<div class="s-sub">' + escapeHtml(r.sub) + '</div>' : '';
-          return '<div class="stat-row" data-mid="' + r.id + '">' +
-            '<div class="s-main"><div class="s-name">' + escapeHtml(r.name) + '</div>' + sub + '</div>' +
-            '<div class="s-right"><b>' + money(r.unpaid) + '</b>未付</div>' +
-          '</div>';
-        }).join('');
+        recRows = (res.code === 0 && res.data) || [];
+        renderRecSum(recRows);
+        renderRecList();
       });
     }
 
@@ -365,10 +410,14 @@
     });
 
     $('recList').addEventListener('click', function (e) {
+      // 点电话只拨号，不进详情
+      if (e.target.closest('.s-tel')) { return; }
       var row = e.target.closest('[data-mid]');
       if (!row) { return; }
       location.href = 'reconcile_detail.php?member_id=' + row.getAttribute('data-mid') + '&project_id=' + recProjectId;
     });
+
+    $('recSearchInput').addEventListener('input', renderRecList);
 
     loadRecProjects();
     loadRec();

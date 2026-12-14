@@ -7,8 +7,23 @@
   var selected = {};
   var tab = 'list';
   var applications = [];
+  var currentApplyId = 0;
+  var projects = [];
+  var projectId = 0; // 0 = 所有项目（历史视图）；>0 = 该项目及其通用成员
+
+  function updateCounts() {
+    document.querySelectorAll('[data-count="members"]').forEach(function (el) {
+      el.textContent = String(members.length);
+    });
+    document.querySelectorAll('[data-count="pending"]').forEach(function (el) {
+      el.textContent = String(applications.length);
+    });
+  }
 
   function render() {
+    var pendingView = tab === 'pending';
+    $('memberStats').style.display = pendingView ? 'none' : '';
+    $('pendingStats').style.display = pendingView ? '' : 'none';
     if (tab === 'pending') {
       $('memberList').innerHTML = '';
       $('memberEmpty').style.display = 'none';
@@ -19,7 +34,9 @@
     var list = members.filter(function (m) {
       if (!keyword) { return true; }
       var k = keyword.toLowerCase();
-      return (m.name || '').toLowerCase().indexOf(k) !== -1 || (m.phone || '').indexOf(k) !== -1;
+      return (m.name || '').toLowerCase().indexOf(k) !== -1 ||
+        (m.phone || '').indexOf(k) !== -1 ||
+        (m.jobType || '').toLowerCase().indexOf(k) !== -1;
     });
     if (!list.length) {
       $('memberList').innerHTML = '';
@@ -28,13 +45,16 @@
       return;
     }
     $('memberEmpty').style.display = 'none';
-    $('memberList').innerHTML = list.map(function (m) {
+    $('memberList').innerHTML = list.map(function (m, i) {
       var avatar = m.avatar
         ? '<img src="' + escapeHtml(m.avatar) + '" alt="">'
         : escapeHtml((m.name || '记').slice(0, 1));
-      var tag = m.jobType
-        ? '<div class="m-tag"><b>' + escapeHtml(m.jobType) + '</b><span>' + (Number(m.wage) > 0 ? numText(m.wage) + '元/天' : '未设工资') + '</span></div>'
-        : '<div class="m-tag"><span>未设工种</span></div>';
+      var avColor = m.avatar ? '' : ' ' + avatarColors[i % avatarColors.length];
+      var jobText = m.jobType ? escapeHtml(m.jobType) : '未设工种';
+      var hasWage = Number(m.wage) > 0;
+      var wageHtml = hasWage
+        ? '<b>' + numText(m.wage) + '</b><small>/天</small><em>日工资</em>'
+        : '<b class="none">未设</b><em>日工资</em>';
       var phone = (m.phone || '').trim();
       var tel = phone ? 'tel:' + escapeHtml(phone) : '';
       var nameHtml = tel
@@ -43,12 +63,26 @@
       var phoneHtml = tel
         ? '<a class="m-phone m-tel" href="' + tel + '">' + escapeHtml(phone) + '</a>'
         : '<span class="m-phone">未填手机号</span>';
-      return '<div class="member-cell">' +
-        '<span class="cell-avatar">' + avatar + '</span>' +
-        '<span class="m-info">' + nameHtml + phoneHtml + '</span>' + tag +
-        '<a class="chev-link" href="member_edit.php?id=' + m.id + '" aria-label="修改"><i class="chev"></i></a>' +
+      var age = Number(m.age) || 0;
+      var ageCls = ageLevel(age);
+      var ageHtml = age ? '<span class="m-age">' + age + '岁</span>' : '';
+      return '<div class="member-cell' + (ageCls ? ' ' + ageCls : '') + '">' +
+        '<span class="cell-avatar' + avColor + '">' + avatar + '</span>' +
+        '<span class="m-info">' + nameHtml + phoneHtml + '<span class="m-job-tag">' + jobText + '</span>' + ageHtml + '</span>' +
+        '<span class="m-wage">' + wageHtml + '</span>' +
+        '<a class="chev-link" href="member_edit.php?id=' + m.id + '&project_id=' + projectId + '" aria-label="修改"><i class="chev"></i></a>' +
       '</div>';
     }).join('');
+  }
+
+  var avatarColors = ['av-blue', 'av-green', 'av-orange', 'av-purple', 'av-red', 'av-teal'];
+
+  /* 54-56 黄、>56 红，年龄由接口按身份证号实时计算，不入库 */
+  function ageLevel(age) {
+    age = Number(age) || 0;
+    if (age >= 54 && age <= 56) { return 'age-warn'; }
+    if (age > 56) { return 'age-danger'; }
+    return '';
   }
 
   function renderApply() {
@@ -56,73 +90,205 @@
       $('applyList').innerHTML = '<div class="empty">暂无待确认报名</div>';
       return;
     }
-    $('applyList').innerHTML = applications.map(function (a) {
-      var photoHtml = '';
-      ['bank_card_photo', 'id_card_front', 'id_card_back'].forEach(function (k) {
-        if (a[k]) { photoHtml += '<img class="apply-photo" src="' + escapeHtml(a[k]) + '" alt="">'; }
-      });
-      return '<div class="pending-card">' +
-        '<div class="pending-head"><span>' + escapeHtml(a.name) + '</span><span>' + escapeHtml(a.job_type || '未选工种') + '</span></div>' +
-        '<div class="pending-sub">来源项目：' + escapeHtml(a.project_name || '') + ' · ' + escapeHtml(a.created_at || '') + '</div>' +
-        '<div class="pending-items">手机号：' + escapeHtml(a.phone || '未填') +
-          (a.id_card ? '<br>身份证：' + escapeHtml(a.id_card) : '') +
-          (a.bank_card ? '<br>银行卡：' + escapeHtml(a.bank_card) : '') + '</div>' +
-          (photoHtml ? '<div class="apply-photos">' + photoHtml + '</div>' : '') +
-        '<div class="pending-actions">' +
-          '<button type="button" data-reject="' + a.id + '">驳回</button>' +
-          '<button type="button" class="solid" data-approve="' + a.id + '">确认为成员</button>' +
-        '</div></div>';
+    $('applyList').innerHTML = applications.map(function (a, i) {
+      var avatar = '<span class="cell-avatar ' + avatarColors[i % avatarColors.length] + '">' + escapeHtml((a.name || '报').slice(0, 1)) + '</span>';
+      var phone = (a.phone || '').trim();
+      var sub = (a.project_name || '未选项目') + ' · ' + (a.created_at || '');
+      var age = Number(a.age) || 0;
+      var ageCls = ageLevel(age);
+      var ageHtml = age ? '<span class="m-age">' + age + '岁</span>' : '';
+      return '<div class="pending-card' + (ageCls ? ' ' + ageCls : '') + '">' +
+        avatar +
+        '<span class="m-info">' +
+          '<span class="m-name">' + escapeHtml(a.name || '未填姓名') + '</span>' +
+          '<span class="m-phone">' + (phone ? escapeHtml(phone) : '未填手机号') + '</span>' +
+          '<span class="m-job-tag">' + escapeHtml(a.job_type || '未选工种') + '</span>' + ageHtml +
+          '<span class="p-sub">' + escapeHtml(sub) + '</span>' +
+        '</span>' +
+        '<span class="p-status">待确认</span>' +
+        '<button class="btn btn-sm btn-plain" type="button" data-view="' + a.id + '">查看</button>' +
+      '</div>';
     }).join('');
+  }
+
+  /* 报名资料完整性：逐项标出已填 / 未填，重要字段优先提示 */
+  function renderApplyDetail(app) {
+    var fields = [
+      { key: 'name', label: '姓名', important: true },
+      { key: 'phone', label: '手机号', important: true },
+      { key: 'job_type', label: '工种', important: true },
+      { key: 'id_card', label: '身份证号', important: true },
+      { key: 'bank_card', label: '银行卡号', important: true },
+      { key: 'bank_name', label: '开户行', important: true },
+      { key: 'bank_code', label: '联行号 / 支行号', important: false }
+    ];
+    var photos = [
+      { key: 'bank_card_photo', label: '银行卡照片' },
+      { key: 'id_card_front', label: '身份证正面' },
+      { key: 'id_card_back', label: '身份证反面' }
+    ];
+    var missing = 0;
+    var fieldHtml = fields.map(function (f) {
+      var val = String(app[f.key] || '').trim();
+      var filled = val !== '';
+      if (!filled && f.important) { missing++; }
+      return '<div class="ad-row' + (filled ? '' : ' missing') + '">' +
+        '<span class="ad-label">' + f.label + (f.important ? '<em>重要</em>' : '') + '</span>' +
+        '<span class="ad-value">' + (filled ? escapeHtml(val) : '未填写') + '</span>' +
+        '<span class="ad-state">' + (filled ? '已填' : '未填') + '</span>' +
+      '</div>';
+    }).join('');
+    var photoHtml = photos.map(function (p) {
+      var val = String(app[p.key] || '').trim();
+      var filled = val !== '';
+      if (!filled) { missing++; }
+      return '<div class="ad-photo' + (filled ? '' : ' missing') + '">' +
+        '<div class="ad-photo-box">' + (filled ? '<img src="' + escapeHtml(val) + '" alt="">' : '<span>未上传</span>') + '</div>' +
+        '<span class="ad-photo-label">' + p.label + '</span>' +
+        '<span class="ad-state">' + (filled ? '已上传' : '未上传') + '</span>' +
+      '</div>';
+    }).join('');
+    var summary = missing
+      ? '<b class="warn">还缺 ' + missing + ' 项重要资料</b><span>请核对后再决定通过或驳回</span>'
+      : '<b class="ok">资料填写完整</b><span>姓名、联系方式、身份与收款信息齐全</span>';
+    $('applyDetailTitle').textContent = (app.name || '报名人员') + ' · 报名资料';
+    $('applyDetailBody').innerHTML =
+      '<div class="ad-summary' + (missing ? ' warn' : ' ok') + '">' + summary + '</div>' +
+      '<div class="ad-sec">基本信息 / 收款信息</div>' +
+      '<div class="ad-rows">' + fieldHtml + '</div>' +
+      '<div class="ad-sec">证件照片</div>' +
+      '<div class="ad-photos">' + photoHtml + '</div>' +
+      '<div class="ad-meta">来源项目：' + escapeHtml(app.project_name || '未选项目') + ' · 提交时间：' + escapeHtml(app.created_at || '') + '</div>';
   }
 
   function loadApply() {
     apiGet('admin/member_api.php?action=applications&status=0').then(function (res) {
       applications = (res.code === 0 && res.data) || [];
       $('applyNum').textContent = applications.length ? String(applications.length) : '';
+      updateCounts();
       if (tab === 'pending') { renderApply(); }
     });
   }
 
-  function loadMembers() {
-    apiGet('admin/member_api.php?action=list').then(function (res) {
-      if (res.code === 0) { members = res.data || []; render(); }
+  /* ---------- 项目切换 ---------- */
+  function projectQuery() {
+    return projectId > 0 ? '&project_id=' + projectId : '';
+  }
+
+  function syncProjectLinks() {
+    $('btnAddMember').href = 'member_edit.php?project_id=' + projectId;
+  }
+
+  function renderProjectSelect() {
+    var opts = '<option value="0">所有项目</option>';
+    projects.forEach(function (p) {
+      opts += '<option value="' + p.id + '">' + escapeHtml(p.name) + '</option>';
+    });
+    $('memberProject').innerHTML = opts;
+    $('memberProject').value = String(projectId);
+  }
+
+  function loadProjects(cb) {
+    apiGet('admin/project_api.php?action=list').then(function (res) {
+      projects = (res.code === 0 && res.data) || [];
+      renderProjectSelect();
+      if (cb) { cb(); }
     });
   }
 
-  loadMembers();
-  loadApply();
+  $('memberProject').addEventListener('change', function () {
+    projectId = Number(this.value) || 0;
+    syncProjectLinks();
+    loadMembers();
+    loadApply();
+  });
+
+  function loadMembers() {
+    apiGet('admin/member_api.php?action=list' + projectQuery()).then(function (res) {
+      if (res.code === 0) {
+        members = res.data || [];
+        updateCounts();
+        render();
+      }
+    });
+  }
+
+  // 初始项目：优先取项目详情页带过来的 project_id，否则默认「所有项目」
+  var initPid = window.MEMBER_INIT_PROJECT || 0;
+  loadProjects(function () {
+    projectId = projects.some(function (p) { return Number(p.id) === initPid; }) ? initPid : 0;
+    $('memberProject').value = String(projectId);
+    syncProjectLinks();
+    loadMembers();
+    loadApply();
+  });
 
   $('memberTabs').addEventListener('click', function (e) {
     var b = e.target.closest('[data-tab]');
     if (!b) { return; }
     tab = b.getAttribute('data-tab');
-    Array.prototype.forEach.call($('memberTabs').children, function (c) { c.classList.remove('active'); });
+    Array.prototype.forEach.call($('memberTabs').querySelectorAll('.seg-tab'), function (c) { c.classList.remove('active'); });
     b.classList.add('active');
     render();
   });
 
+  /* ---------- 右下角悬浮操作球：悬停展开，点击兼容触屏 ---------- */
+  (function () {
+    var fab = $('memberFab');
+    var toggle = $('fabToggle');
+    if (!fab || !toggle) { return; }
+    function setOpen(open) {
+      fab.classList.toggle('open', open);
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+    toggle.addEventListener('click', function (e) {
+      e.stopPropagation();
+      setOpen(!fab.classList.contains('open'));
+    });
+    fab.addEventListener('mouseleave', function () { setOpen(false); });
+    document.addEventListener('click', function (e) {
+      if (!fab.contains(e.target)) { setOpen(false); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { setOpen(false); }
+    });
+  })();
+
   $('applyList').addEventListener('click', function (e) {
-    var okBtn = e.target.closest('[data-approve]');
-    if (okBtn) {
-      apiPost('admin/member_api.php?action=approve', { id: Number(okBtn.getAttribute('data-approve')) }).then(function (res) {
+    var viewBtn = e.target.closest('[data-view]');
+    if (!viewBtn) { return; }
+    var id = Number(viewBtn.getAttribute('data-view'));
+    var app = applications.filter(function (a) { return Number(a.id) === id; })[0];
+    if (!app) { return; }
+    currentApplyId = id;
+    renderApplyDetail(app);
+    openSheet('sheetApplyDetail');
+  });
+
+  $('btnApplyApprove').addEventListener('click', function () {
+    if (!currentApplyId) { return; }
+    apiPost('admin/member_api.php?action=approve', { id: currentApplyId }).then(function (res) {
+      if (res.code !== 0) { toast(res.msg || '操作失败'); return; }
+      closeSheet('sheetApplyDetail');
+      toast('已确认为正式成员');
+      currentApplyId = 0;
+      loadApply();
+      loadMembers();
+    });
+  });
+
+  $('btnApplyReject').addEventListener('click', function () {
+    if (!currentApplyId) { return; }
+    confirmDialog('确定驳回这条报名吗？对方可修改后重新提交。', { danger: true, okText: '驳回' }).then(function (ok) {
+      if (!ok) { return; }
+      apiPost('admin/member_api.php?action=reject', { id: currentApplyId }).then(function (res) {
         if (res.code !== 0) { toast(res.msg || '操作失败'); return; }
-        toast('已确认为正式成员');
+        closeSheet('sheetApplyDetail');
+        toast('已驳回');
+        currentApplyId = 0;
         loadApply();
-        loadMembers();
       });
-      return;
-    }
-    var rjBtn = e.target.closest('[data-reject]');
-    if (rjBtn) {
-      confirmDialog('确定驳回这条报名吗？对方可修改后重新提交。', { danger: true, okText: '驳回' }).then(function (ok) {
-        if (!ok) { return; }
-        apiPost('admin/member_api.php?action=reject', { id: Number(rjBtn.getAttribute('data-reject')) }).then(function (res) {
-          if (res.code !== 0) { toast(res.msg || '操作失败'); return; }
-          toast('已驳回');
-          loadApply();
-        });
-      });
-    }
+    });
   });
 
   /* ---------- 生成填写链接 ---------- */
@@ -134,6 +300,7 @@
       $('inviteProject').innerHTML = list.map(function (p) {
         return '<option value="' + p.id + '">' + escapeHtml(p.name) + '</option>';
       }).join('') || '<option value="">暂无项目</option>';
+      if (projectId > 0) { $('inviteProject').value = String(projectId); }
       openSheet('sheetInvite');
     });
   });
@@ -172,8 +339,8 @@
 
   $('btnExport').addEventListener('click', function () {
     if (!members.length) { toast('还没有成员可以导出'); return; }
+    // 默认全部不勾选，由用户自行选择要导出的成员
     selected = {};
-    members.forEach(function (m) { selected[m.id] = true; });
     renderExportList();
     openSheet('sheetExport');
   });
@@ -219,7 +386,9 @@
     btn.addEventListener('click', function () {
       var ids = selectedIds();
       if (!ids.length) { toast('请先选择要导出的成员'); return; }
-      window.location.href = 'admin/member_export.php?format=' + btn.getAttribute('data-format') + '&ids=' + ids.join(',');
+      var url = 'admin/member_export.php?format=' + btn.getAttribute('data-format') + '&ids=' + ids.join(',');
+      if (projectId > 0) { url += '&project_id=' + projectId; }
+      window.location.href = url;
     });
   });
 })();

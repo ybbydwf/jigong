@@ -42,10 +42,17 @@ function attendance_data($pdo, $uid, $start, $end, $projectId = 0)
         $dataUid = (int)$ctx['owner_uid'];
     }
 
+    // 选中具体项目时只列该项目成员 + 通用成员；所有项目视图保持全量
+    $mWhere = 'm.user_id = :uid AND m.status = 1';
+    $mParams = array(':uid' => $dataUid);
+    if ($projectId > 0) {
+        $mWhere .= ' AND (m.project_id = :pid OR m.project_id = 0)';
+        $mParams[':pid'] = $projectId;
+    }
     $stmt = $pdo->prepare('SELECT m.id, m.name, m.job_type FROM members m
-                           WHERE m.user_id = :uid AND m.status = 1
+                           WHERE ' . $mWhere . '
                            ORDER BY m.is_default DESC, m.id ASC');
-    $stmt->execute(array(':uid' => $dataUid));
+    $stmt->execute($mParams);
     $members = $stmt->fetchAll();
 
     $sql = 'SELECT i.member_id, r.work_date, i.work_qty, i.overtime_qty

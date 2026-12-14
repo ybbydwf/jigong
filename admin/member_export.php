@@ -32,6 +32,19 @@ if (isset($_GET['ids']) && trim($_GET['ids']) !== '') {
 
 $where = 'm.user_id = :u3 AND m.status = 1';
 $params = array(':u1' => $uid, ':u2' => $uid, ':u3' => $uid, ':u4' => $uid);
+// 按项目隔离：指定项目时只导出「归属该项目」或「通用成员(project_id=0)」
+// 不传 project_id 时保持旧行为（网页端“所有项目”视图仍可导出全部）
+$projectId = isset($_GET['project_id']) ? (int)$_GET['project_id'] : 0;
+if ($projectId > 0) {
+    if (!project_ctx($uid, $projectId)) {
+        header('HTTP/1.1 403 Forbidden');
+        header('Content-Type: text/plain; charset=utf-8');
+        echo '无权访问该项目';
+        exit;
+    }
+    $where .= ' AND (m.project_id = :pid OR m.project_id = 0)';
+    $params[':pid'] = $projectId;
+}
 if ($ids) {
     $ph = array();
     foreach ($ids as $k => $v) {

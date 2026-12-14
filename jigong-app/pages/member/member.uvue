@@ -82,10 +82,71 @@
 
     <view class="bottom-bar">
       <view class="invite-btn" @tap="openInvite">
-        <text class="invite-btn-text">生成填写链接</text>
+        <text class="invite-btn-text">填写链接</text>
+      </view>
+      <view class="export-btn" @tap="openExport">
+        <text class="export-btn-text">导出资料</text>
       </view>
       <view class="add-btn" @tap="addMember">
         <text class="add-btn-text">添加成员</text>
+      </view>
+    </view>
+
+    <view v-if="selectVisible" class="mask" @tap="closeSelect">
+      <view class="sheet" @tap.stop="noop">
+        <view class="sheet-head">
+          <text class="sheet-cancel" @tap="closeSelect">取消</text>
+          <text class="sheet-title">选择导出成员</text>
+          <text class="sheet-placeholder"></text>
+        </view>
+        <view class="select-tools">
+          <text class="select-all" @tap="toggleCheckAll">{{ allChecked() ? '取消全选' : '全选' }}</text>
+          <text class="select-count">已选 {{ checkedCount() }} / {{ members.length }} 人</text>
+        </view>
+        <scroll-view class="select-scroll" :scroll-y="true">
+          <view class="select-item" v-for="(m, idx) in members" :key="m.id" @tap="toggleMemberCheck(idx)">
+            <view class="check-box" :class="m.checked ? 'check-on' : ''">
+              <text v-if="m.checked" class="check-mark">✓</text>
+            </view>
+            <text class="select-name">{{ m.name }}</text>
+            <text class="select-phone">{{ m.phone == '' ? '未填手机号' : m.phone }}</text>
+          </view>
+        </scroll-view>
+        <view class="next-btn" @tap="goFormat">
+          <text class="next-btn-text">下一步（已选 {{ checkedCount() }} 人）</text>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="exportVisible" class="mask" @tap="closeExport">
+      <view class="sheet" @tap.stop="noop">
+        <view class="sheet-head">
+          <text class="sheet-cancel" @tap="closeExport">取消</text>
+          <text class="sheet-title">导出成员资料</text>
+          <text class="sheet-placeholder"></text>
+        </view>
+        <text class="export-tip">将导出已选 {{ checkedCount() }} 位成员的资料（含身份证、银行卡及证件照片）</text>
+        <view class="export-item" @tap="doExport('word')">
+          <text class="export-icon">W</text>
+          <view class="export-item-body">
+            <text class="export-item-title">Word 文档</text>
+            <text class="export-item-sub">.docx · 每人一页，含证件照片</text>
+          </view>
+        </view>
+        <view class="export-item" @tap="doExport('excel')">
+          <text class="export-icon export-icon-x">X</text>
+          <view class="export-item-body">
+            <text class="export-item-title">Excel 表格</text>
+            <text class="export-item-sub">.xlsx · 一行一人，便于汇总</text>
+          </view>
+        </view>
+        <view class="export-item" @tap="doExport('pdf')">
+          <text class="export-icon export-icon-p">P</text>
+          <view class="export-item-body">
+            <text class="export-item-title">PDF 文档</text>
+            <text class="export-item-sub">.pdf · 便于打印和分享</text>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -142,7 +203,7 @@
 <script setup lang="uts">
   import { ref, computed } from 'vue'
   import { onShow } from '@dcloudio/uni-app'
-  import { apiGet, apiPost, jNum, jStr, jArr, jBool, money as apiMoney, fullUrl, checkAuth } from '@/utils/api.uts'
+  import { apiGet, apiPost, jNum, jStr, jArr, jBool, money as apiMoney, fullUrl, serverBase, checkAuth } from '@/utils/api.uts'
 
   class ApplyRow {
     id: number = 0
@@ -167,6 +228,8 @@
   const projects = ref<PickItem[]>([])
   const inviteVisible = ref(false)
   const inviteUrl = ref('')
+  const exportVisible = ref(false)
+  const exporting = ref(false)
   const rejectVisible = ref(false)
   const rejectId = ref(0)
 
@@ -178,12 +241,15 @@
     wage: number = 0
     isDefault: boolean = false
     avatarUrl: string = ''
+    checked: boolean = false
   }
 
   const members = ref<MemberRow[]>([])
   const keyword = ref('')
+  const projectId = ref(0)
   const toastVisible = ref(false)
   const toastText = ref('')
+  const selectVisible = ref(false)
 
   const filtered = computed<MemberRow[]>(() => {
     const kw = keyword.value.trim().toLowerCase()
@@ -213,7 +279,10 @@
   }
 
   function loadList() {
-    apiGet('/admin/member_api.php?action=list', null, (body) => {
+    const url = projectId.value > 0
+      ? '/admin/member_api.php?action=list&project_id=' + projectId.value.toString()
+      : '/admin/member_api.php?action=list'
+    apiGet(url, null, (body) => {
       if (!checkAuth(body)) {
         return
       }
@@ -243,6 +312,12 @@
   }
 
   onShow(() => {
+    const raw = uni.getStorageSync('member_project_id')
+    let pid = 0
+    if (raw != null && typeof raw == 'number') {
+      pid = raw as number
+    }
+    projectId.value = pid
     loadList()
     loadApply()
   })
@@ -346,8 +421,160 @@
     })
   }
 
+  function openExport() {
+    if (members.value.length == 0) {
+      showToast('还没有成员可以导出')
+      return
+    }
+    // 默认全部不勾选，由用户自行选择要导出的成员
+    const list: MemberRow[] = []
+    for (let i = 0; i < members.value.length; i++) {
+      const src = members.value[i]
+      const m = new MemberRow()
+      m.id = src.id
+      m.name = src.name
+      m.phone = src.phone
+      m.jobType = src.jobType
+      m.wage = src.wage
+      m.isDefault = src.isDefault
+      m.avatarUrl = src.avatarUrl
+      m.checked = false
+      list.push(m)
+    }
+    members.value = list
+    selectVisible.value = true
+  }
+
+  function closeSelect() {
+    selectVisible.value = false
+  }
+
+  function checkedCount(): number {
+    let n = 0
+    for (let i = 0; i < members.value.length; i++) {
+      if (members.value[i].checked) { n++ }
+    }
+    return n
+  }
+
+  function allChecked(): boolean {
+    return members.value.length > 0 && checkedCount() == members.value.length
+  }
+
+  function toggleMemberCheck(idx: number) {
+    if (idx < 0 || idx >= members.value.length) { return }
+    // uni-app x 直接改数组元素字段不会刷新，需重建整个数组
+    const list: MemberRow[] = []
+    for (let i = 0; i < members.value.length; i++) {
+      const src = members.value[i]
+      const m = new MemberRow()
+      m.id = src.id
+      m.name = src.name
+      m.phone = src.phone
+      m.jobType = src.jobType
+      m.wage = src.wage
+      m.isDefault = src.isDefault
+      m.avatarUrl = src.avatarUrl
+      m.checked = i == idx ? !src.checked : src.checked
+      list.push(m)
+    }
+    members.value = list
+  }
+
+  function toggleCheckAll() {
+    const on = !allChecked()
+    const list: MemberRow[] = []
+    for (let i = 0; i < members.value.length; i++) {
+      const src = members.value[i]
+      const m = new MemberRow()
+      m.id = src.id
+      m.name = src.name
+      m.phone = src.phone
+      m.jobType = src.jobType
+      m.wage = src.wage
+      m.isDefault = src.isDefault
+      m.avatarUrl = src.avatarUrl
+      m.checked = on
+      list.push(m)
+    }
+    members.value = list
+  }
+
+  function goFormat() {
+    if (checkedCount() == 0) {
+      showToast('请先选择要导出的成员')
+      return
+    }
+    selectVisible.value = false
+    exportVisible.value = true
+  }
+
+  function closeExport() {
+    exportVisible.value = false
+  }
+
+  function doExport(fmt: string) {
+    if (exporting.value) {
+      return
+    }
+    const ids: string[] = []
+    for (let i = 0; i < members.value.length; i++) {
+      if (members.value[i].checked) {
+        ids.push(members.value[i].id.toString())
+      }
+    }
+    if (ids.length == 0) {
+      showToast('请先选择要导出的成员')
+      return
+    }
+    exporting.value = true
+    exportVisible.value = false
+    // 按勾选的成员ID导出，后端按 project_id 再做一次隔离校验
+    let url = serverBase() + '/admin/member_export.php?format=' + fmt + '&ids=' + ids.join(',')
+    if (projectId.value > 0) {
+      url += '&project_id=' + projectId.value.toString()
+    }
+    uni.downloadFile({
+      url: url,
+      success: (res) => {
+        if (res.statusCode != 200) {
+          exporting.value = false
+          showToast('下载失败，请确认已登录')
+          return
+        }
+        const ext = fmt == 'word' ? 'docx' : (fmt == 'excel' ? 'xlsx' : 'pdf')
+        uni.openDocument({
+          filePath: res.tempFilePath,
+          fileType: ext,
+          showMenu: true,
+          success: () => {
+            exporting.value = false
+          },
+          fail: () => {
+            exporting.value = false
+            showToast('已下载，但未找到可打开该文件的应用')
+          }
+        })
+      },
+      fail: () => {
+        exporting.value = false
+        showToast('下载失败，请检查网络')
+      }
+    })
+  }
+
   function openInvite() {
     inviteUrl.value = ''
+    if (projectId.value > 0) {
+      // 从项目进入成员管理：填写链接固定归属当前项目，无需再选项目
+      const cur = new PickItem()
+      cur.id = projectId.value
+      cur.name = ''
+      inviteVisible.value = true
+      genUrl(cur)
+      return
+    }
+    // 兜底：无项目上下文时仍可手动选择项目
     apiGet('/admin/project_api.php?action=list&status=1', null, (body) => {
       if (!checkAuth(body)) {
         return
@@ -414,6 +641,7 @@
 
   function openMember(m: MemberRow) {
     uni.setStorageSync('member_edit_id', m.id)
+    uni.setStorageSync('member_edit_project_id', projectId.value)
     uni.navigateTo({
       url: '/pages/member-edit/member-edit'
     })
@@ -421,6 +649,7 @@
 
   function addMember() {
     uni.setStorageSync('member_edit_id', 0)
+    uni.setStorageSync('member_edit_project_id', projectId.value)
     uni.navigateTo({
       url: '/pages/member-edit/member-edit'
     })
@@ -602,7 +831,7 @@
   .invite-btn {
     flex: 1;
     height: 88rpx;
-    margin-right: 16rpx;
+    margin-right: 12rpx;
     border-radius: 14rpx;
     border-width: 1rpx;
     border-style: solid;
@@ -613,7 +842,25 @@
   }
 
   .invite-btn-text {
-    font-size: 28rpx;
+    font-size: 26rpx;
+    color: #2f6be6;
+  }
+
+  .export-btn {
+    flex: 1;
+    height: 88rpx;
+    margin-right: 12rpx;
+    border-radius: 14rpx;
+    border-width: 1rpx;
+    border-style: solid;
+    border-color: #2f6be6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .export-btn-text {
+    font-size: 26rpx;
     color: #2f6be6;
   }
 
@@ -845,6 +1092,155 @@
   .copy-btn-text {
     font-size: 28rpx;
     color: #ffffff;
+  }
+
+  .export-tip {
+    padding: 6rpx 32rpx 18rpx 32rpx;
+    font-size: 24rpx;
+    color: #8a8a90;
+  }
+
+  .select-tools {
+    height: 76rpx;
+    padding: 0 32rpx;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-top-width: 1rpx;
+    border-top-style: solid;
+    border-top-color: #f2f2f5;
+  }
+
+  .select-all {
+    font-size: 27rpx;
+    color: #2f6be6;
+    padding: 10rpx 0;
+  }
+
+  .select-count {
+    font-size: 24rpx;
+    color: #9a9aa0;
+  }
+
+  .select-scroll {
+    max-height: 720rpx;
+  }
+
+  .select-item {
+    min-height: 104rpx;
+    padding: 16rpx 32rpx;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    border-top-width: 1rpx;
+    border-top-style: solid;
+    border-top-color: #f2f2f5;
+  }
+
+  .check-box {
+    width: 40rpx;
+    height: 40rpx;
+    border-radius: 8rpx;
+    border-width: 2rpx;
+    border-style: solid;
+    border-color: #c9c9d0;
+    margin-right: 20rpx;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .check-on {
+    background-color: #2f6be6;
+    border-color: #2f6be6;
+  }
+
+  .check-mark {
+    font-size: 26rpx;
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .select-name {
+    font-size: 28rpx;
+    color: #222226;
+    flex: 1;
+  }
+
+  .select-phone {
+    font-size: 23rpx;
+    color: #9a9aa0;
+    margin-left: 16rpx;
+  }
+
+  .next-btn {
+    margin: 24rpx 32rpx 0 32rpx;
+    height: 88rpx;
+    border-radius: 14rpx;
+    background-color: #2f6be6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .next-btn-text {
+    font-size: 29rpx;
+    color: #ffffff;
+    font-weight: 500;
+  }
+
+  .export-item {
+    height: 108rpx;
+    padding: 0 32rpx;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    border-top-width: 1rpx;
+    border-top-style: solid;
+    border-top-color: #f2f2f5;
+  }
+
+  .export-icon {
+    width: 60rpx;
+    height: 60rpx;
+    border-radius: 14rpx;
+    background-color: #eaf1ff;
+    color: #2f6be6;
+    font-size: 28rpx;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-right: 20rpx;
+  }
+
+  .export-icon-x {
+    background-color: #e7f6ee;
+    color: #1a9c5b;
+  }
+
+  .export-icon-p {
+    background-color: #fdeeee;
+    color: #e04747;
+  }
+
+  .export-item-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .export-item-title {
+    font-size: 28rpx;
+    color: #222226;
+    font-weight: 500;
+  }
+
+  .export-item-sub {
+    margin-top: 6rpx;
+    font-size: 22rpx;
+    color: #9a9aa0;
   }
 
   .reject-body {

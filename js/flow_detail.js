@@ -10,7 +10,7 @@
     if (attendance === 'hour') { return numText(q) + '小时'; }
     if (q === 1) { return '1个工'; }
     if (q === 0.5) {
-      return attendance === 'half_pm' ? '0.5个工下午' : '0.5个工上午';
+      return attendance === 'half_pm' ? '下午' : '上午';
     }
     if (q === 0) { return '休息'; }
     return numText(q) + '个工';

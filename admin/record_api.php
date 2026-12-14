@@ -40,8 +40,10 @@ function shared_project_ids($uid)
     return $ids;
 }
 
-/* 最近记工记录（含成员明细，包含已加入的共享项目） */
-function fetch_recent_records($uid, $limit)
+/* 最近记工记录（含成员明细，包含已加入的共享项目）
+ * $days > 0 时只取最近 $days 天（含今天）的记录，按 work_date 过滤
+ * $date 非空时只取该天的记录 */
+function fetch_recent_records($uid, $limit, $days = 0, $date = '')
 {
     $pdo = db();
     $limit = max(1, min(200, (int)$limit));
@@ -55,6 +57,17 @@ function fetch_recent_records($uid, $limit)
         $scope = '(r.user_id = :uid OR r.project_id IN (' . implode(',', $shared) . '))';
     }
     $where = "(r.status = 1 AND $scope) OR r.operator_uid = :op";
+    $params = array(':uid' => $uid, ':op' => $uid);
+    $days = (int)$days;
+    if ($days > 0) {
+        $where = "($where) AND r.work_date >= :since";
+        $params[':since'] = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
+    }
+    $date = trim((string)$date);
+    if ($date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+        $where = "($where) AND r.work_date = :wdate";
+        $params[':wdate'] = $date;
+    }
     $stmt = $pdo->prepare("SELECT r.*, p.name AS project_name, u.username AS operator_name
                            FROM work_records r
                            LEFT JOIN projects p ON p.id = r.project_id
@@ -62,7 +75,7 @@ function fetch_recent_records($uid, $limit)
                            WHERE $where
                            ORDER BY r.work_date DESC, r.id DESC
                            LIMIT $limit");
-    $stmt->execute(array(':uid' => $uid, ':op' => $uid));
+    $stmt->execute($params);
     $records = $stmt->fetchAll();
 
     $ids = array();
@@ -70,7 +83,7 @@ function fetch_recent_records($uid, $limit)
     $itemsMap = array();
     if ($ids) {
         $in = implode(',', $ids);
-        $rows = $pdo->query("SELECT i.*, m.name AS member_name, m.job_type
+        $rows = $pdo->query("SELECT i.*, m.name AS member_name, m.phone AS member_phone, m.job_type
                              FROM work_record_items i
                              LEFT JOIN members m ON m.id = i.member_id
                              WHERE i.record_id IN ($in)
@@ -79,6 +92,7 @@ function fetch_recent_records($uid, $limit)
             $itemsMap[(int)$row['record_id']][] = array(
                 'member_id' => (int)$row['member_id'],
                 'member_name' => $row['member_name'],
+                'member_phone' => (string)$row['member_phone'],
                 'job_type' => $row['job_type'],
                 'attendance' => $row['attendance'],
                 'work_qty' => (float)$row['work_qty'],
@@ -239,7 +253,9 @@ if ($action === 'save') {
 
 if ($action === 'list') {
     $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 50;
-    list($records, $itemsMap) = fetch_recent_records($uid, $limit);
+    // days > 0 时只返回最近 days 天（含今天）的记录
+    $days = isset($_GET['days']) ? (int)$_GET['days'] : 0;
+    list($records, $itemsMap) = fetch_recent_records($uid, $limit, $days);
     $out = array();
     foreach ($records as $r) {
         $out[] = array(
@@ -260,7 +276,9 @@ if ($action === 'list') {
 /* 流水列表：按成员拆分为每人一条 */
 if ($action === 'flow_list') {
     $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 50;
-    list($records, $itemsMap) = fetch_recent_records($uid, $limit);
+    // date 非空时只返回该天的流水（首页点某天记工跳转用）
+    $date = isset($_GET['date']) ? (string)$_GET['date'] : '';
+    list($records, $itemsMap) = fetch_recent_records($uid, $limit, 0, $date);
     $ids = array();
     foreach ($records as $r) { $ids[] = (int)$r['id']; }
     $feeMap = record_fee_map($uid, $ids);
@@ -275,6 +293,7 @@ if ($action === 'flow_list') {
                 'record_id' => $rid,
                 'member_id' => $it['member_id'],
                 'member_name' => $it['member_name'],
+                'member_phone' => $it['member_phone'],
                 'job_type' => $it['job_type'],
                 'project_id' => (int)$r['project_id'],
                 'project_name' => $r['project_name'],

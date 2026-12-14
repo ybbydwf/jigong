@@ -60,31 +60,49 @@ $entries = array(
 
 page_head(array('title' => '记工', 'nav' => true, 'navActive' => 'home', 'page' => 'home', 'body' => 'home-page'));
 ?>
-<div class="home-head">
-  <div class="home-share">
-    <button type="button" id="btnShare">分享</button>
-  </div>
+<section class="ledger" aria-label="工钱总览">
+  <header class="ledger-head">
+    <p class="ledger-label">累计工钱</p>
+    <p class="ledger-scope" id="ledgerScope"></p>
+    <button type="button" class="ledger-share" id="btnShare">分享</button>
+  </header>
 
-  <div class="pie-wrap">
-    <div class="pie" id="pie"></div>
-    <div class="pie-center">
-      <b id="pieTotal">0</b>
-      <span>累计</span>
+  <div class="ledger-body">
+    <p class="ledger-total"><b id="pieTotal">0</b><i>元</i></p>
+
+    <div class="ledger-progress">
+      <div class="ledger-bar"><i id="ledgerFill"></i></div>
+      <div class="ledger-figures">
+        <p><span>已付</span><b id="piePaid">0</b></p>
+        <p class="is-unpaid"><span>未付</span><b id="pieUnpaid">0</b></p>
+      </div>
     </div>
-    <div class="pie-tag paid">已付<em id="piePaid">0</em></div>
-    <div class="pie-tag unpaid">未付<em id="pieUnpaid">0</em></div>
   </div>
+</section>
 
-  <div class="home-members" id="homeProjects"></div>
-</div>
+<div class="home-body">
+  <section class="block">
+    <header class="block-head">
+      <h2>项目账目</h2>
+      <p>勾选的项目计入上方合计</p>
+      <button type="button" class="link-btn" id="btnAllProjects">全选</button>
+    </header>
+    <div class="ledger-table" id="homeProjects"></div>
+  </section>
 
-<div class="home-grid">
-  <?php foreach ($entries as $e): ?>
-  <a class="home-entry" href="<?php echo h($e['url']); ?>">
-    <img src="<?php echo h($e['icon']); ?>" alt="" onerror="this.src='images/logo.png'">
-    <span><?php echo h($e['name']); ?></span>
-  </a>
-  <?php endforeach; ?>
+  <section class="block quick">
+    <header class="block-head">
+      <h2>常用功能</h2>
+    </header>
+    <nav class="quick-strip" aria-label="常用功能">
+      <?php foreach ($entries as $e): ?>
+      <a class="quick-item" href="<?php echo h($e['url']); ?>">
+        <img src="<?php echo h($e['icon']); ?>" alt="" onerror="this.src='images/logo.png'">
+        <span><?php echo h($e['name']); ?></span>
+      </a>
+      <?php endforeach; ?>
+    </nav>
+  </section>
 </div>
 
 <script>
@@ -92,4 +110,4 @@ window.HOME_PROJECTS = <?php echo json_encode($projectData, JSON_UNESCAPED_UNICO
 window.HOME_TOTAL = {earn: <?php echo (float)$sumEarn; ?>, paid: <?php echo (float)$sumPaid; ?>};
 </script>
 <?php
-page_end(array('nav' => true, 'navActive' => 'home', 'js' => array('home.js?v=2')));
+page_end(array('nav' => true, 'navActive' => 'home', 'js' => array('home.js?v=3')));

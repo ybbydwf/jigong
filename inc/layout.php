@@ -3,12 +3,16 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/db.php';
 
 /**
- * 输出页面头部
- * $opt: title 页面标题 | back 返回地址 | css 额外样式 | body 额外 class | nav 是否显示底部导航 | navActive home/message/mine
+ * 输出页面头部（PC 工作台外壳）
+ * $opt: title 页面标题 | back 返回地址 | css 额外样式 | body 额外 class
+ *       nav/navActive 兼容旧参数 | page 页面标识（用于侧栏高亮）
+ *       right 顶部操作区 HTML | bare 使用简洁外壳（免登录页面）
  */
 function page_head($opt = array())
 {
     $title = isset($opt['title']) ? $opt['title'] : SITE_NAME;
+    if ($title === '') { $title = '详情'; }
+    $page  = isset($opt['page']) ? $opt['page'] : '';
     $back  = isset($opt['back']) ? $opt['back'] : '';
     $backAuto = false;
     if ($back === 'auto') {
@@ -17,8 +21,29 @@ function page_head($opt = array())
     }
     $body  = isset($opt['body']) ? $opt['body'] : '';
     $css   = isset($opt['css']) ? $opt['css'] : array();
-    $nav   = !empty($opt['nav']);
-    $active = isset($opt['navActive']) ? $opt['navActive'] : '';
+    $right = isset($opt['right']) ? $opt['right'] : '';
+
+    // 免登录报名页使用简洁外壳
+    $bare = !empty($opt['bare']) || $page === 'memberJoin';
+    $GLOBALS['jigong_bare_page'] = $bare;
+
+    // 页面标识 -> 侧栏菜单高亮
+    $navMap = array(
+        'home' => 'home',
+        'record' => 'record',
+        'payment' => 'payment',
+        'reconcile' => 'reconcile', 'reconcileDetail' => 'reconcile',
+        'flow' => 'flow', 'flowDetail' => 'flow',
+        'calendar' => 'calendar',
+        'attendance' => 'attendance',
+        'project' => 'project', 'projectDetail' => 'project',
+        'members' => 'members', 'memberEdit' => 'members',
+        'wage' => 'wage', 'wageSetting' => 'wage',
+        'share' => 'share',
+        'message' => 'message',
+        'mine' => 'mine', 'profileEdit' => 'mine'
+    );
+    $active = isset($navMap[$page]) ? $navMap[$page] : '';
 
     $user = current_user();
     ?>
@@ -26,60 +51,112 @@ function page_head($opt = array())
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
-<meta name="format-detection" content="telephone=no">
-<title><?php echo h($title); ?></title>
-<link rel="stylesheet" href="css/base.css?v=1">
-<link rel="stylesheet" href="css/pages.css?v=25">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111827">
+<title><?php echo h($title); ?> · <?php echo h(SITE_NAME); ?></title>
+<link rel="stylesheet" href="css/base.css?v=3">
+<link rel="stylesheet" href="css/pages.css?v=54">
 <?php foreach ($css as $c): ?>
 <link rel="stylesheet" href="css/<?php echo h($c); ?>">
 <?php endforeach; ?>
 </head>
-<body class="<?php echo h($body); ?>" data-page="<?php echo h(isset($opt['page']) ? $opt['page'] : ''); ?>">
+<body class="<?php echo h($body); ?>" data-page="<?php echo h($page); ?>">
+<?php if (!$bare): ?>
+<div class="app-shell">
+  <aside class="sidebar" id="appSidebar">
+    <a class="brand" href="index.php" aria-label="返回首页">
+      <span class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V10M10 18V5M15 18v-6M20 18V8"/></svg>
+      </span>
+      <span class="brand-copy"><strong>记工</strong><small>工地管理工作台</small></span>
+    </a>
 
-<header class="navbar<?php echo $back ? ' has-back' : ''; ?>">
-  <?php if ($back): ?>
-  <a class="nav-back" href="<?php echo h($back); ?>"<?php echo $backAuto ? ' onclick="return goBack(this.getAttribute(\'href\'))"' : ''; ?> aria-label="返回">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4.5L7.5 12 15 19.5"/></svg>
-  </a>
-  <?php endif; ?>
-  <h1 class="nav-title"><?php echo h($title); ?></h1>
-  <?php if (!empty($opt['right'])): ?>
-  <div class="nav-right"><?php echo $opt['right']; ?></div>
-  <?php endif; ?>
-</header>
-<?php if (!empty($opt['subnav'])): ?><?php echo $opt['subnav']; ?><?php endif; ?>
-<main class="page<?php echo !empty($opt['nav']) ? ' with-nav' : ''; ?>">
+    <nav class="side-nav" aria-label="主导航">
+      <p class="side-caption">工作台</p>
+      <?php echo side_item('home', '首页', 'index.php', 'home', $active); ?>
+      <?php echo side_item('record', '记一笔', 'record.php', 'pen', $active); ?>
+      <?php echo side_item('payment', '付款', 'payment.php', 'wallet', $active); ?>
+      <?php echo side_item('reconcile', '对账', 'reconcile.php', 'chart', $active); ?>
+
+      <p class="side-caption">数据查询</p>
+      <?php echo side_item('flow', '流水', 'flow.php', 'list', $active); ?>
+      <?php echo side_item('calendar', '日历', 'calendar.php', 'calendar', $active); ?>
+      <?php echo side_item('attendance', '考勤表', 'attendance.php', 'grid', $active); ?>
+
+      <p class="side-caption">基础管理</p>
+      <?php echo side_item('project', '项目管理', 'project.php', 'folder', $active); ?>
+      <?php echo side_item('members', '成员管理', 'members.php', 'users', $active); ?>
+      <?php echo side_item('wage', '工资管理', 'wage.php', 'coin', $active); ?>
+      <?php echo side_item('share', '共享管理', 'share.php', 'link', $active); ?>
+
+      <p class="side-caption">账户</p>
+      <?php echo side_item('message', '消息中心', 'message.php', 'bell', $active); ?>
+      <?php echo side_item('mine', '个人中心', 'mine.php', 'user', $active); ?>
+    </nav>
+
+    <div class="side-foot"><span class="live-dot"></span>数据实时同步</div>
+  </aside>
+
+  <div class="app-body">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="side-toggle" type="button" id="sideToggle" aria-label="收起或展开导航" title="收起或展开导航">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div class="crumb"><span>工作台</span><i>/</i><strong><?php echo h($title); ?></strong></div>
+      </div>
+      <div class="topbar-right">
+        <?php if ($back): ?>
+        <a class="top-back" href="<?php echo h($back); ?>"<?php echo $backAuto ? ' onclick="return goBack(this.getAttribute(\'href\'))"' : ''; ?>>返回</a>
+        <?php endif; ?>
+        <?php if ($right !== ''): ?><div class="top-actions"><?php echo $right; ?></div><?php endif; ?>
+        <?php if ($user): ?>
+        <a class="user-chip" href="mine.php" title="个人中心">
+          <span class="user-avatar"><?php
+            if (!empty($user['avatar'])) {
+                echo '<img src="' . h($user['avatar']) . '" alt="">';
+            } else {
+                echo h(mb_substr($user['username'], 0, 1));
+            }
+          ?></span>
+          <span class="user-name"><?php echo h($user['username']); ?></span>
+        </a>
+        <?php else: ?>
+        <a class="btn btn-sm btn-primary" href="login.php">登录</a>
+        <?php endif; ?>
+      </div>
+    </header>
+    <main class="page">
+<?php else: ?>
+<div class="bare-shell">
+  <header class="bare-top">
+    <a class="brand-mark" href="login.php" aria-label="记工">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V10M10 18V5M15 18v-6M20 18V8"/></svg>
+    </a>
+    <span><?php echo h($title); ?></span>
+  </header>
+  <main class="page bare-page">
+<?php endif; ?>
 <?php
 }
 
-/** 底部导航 + 公共弹窗 + 脚本 */
+/** 底部公共弹窗 + 脚本 */
 function page_end($opt = array())
 {
-    $nav = !empty($opt['nav']);
-    $active = isset($opt['navActive']) ? $opt['navActive'] : '';
+    $bare = !empty($GLOBALS['jigong_bare_page']);
     $js = isset($opt['js']) ? $opt['js'] : array();
     ?>
-</main>
-
-<?php if ($nav): ?>
-<nav class="tabbar">
-  <a class="tabbar-item<?php echo $active === 'home' ? ' active' : ''; ?>" href="index.php">
-    <span class="tb-ico"><?php echo tab_icon('home'); ?></span><span>首页</span>
-  </a>
-  <a class="tabbar-item<?php echo $active === 'message' ? ' active' : ''; ?>" href="message.php">
-    <span class="tb-ico"><?php echo tab_icon('msg'); ?></span><span>消息</span>
-  </a>
-  <a class="tabbar-item<?php echo $active === 'mine' ? ' active' : ''; ?>" href="mine.php">
-    <span class="tb-ico"><?php echo tab_icon('mine'); ?></span><span>我的</span>
-  </a>
-</nav>
+    </main>
+<?php if ($bare): ?>
+</div>
+<?php else: ?>
+  </div>
+</div>
 <?php endif; ?>
 
 <!-- 自定义确认弹窗 -->
 <div class="mask" id="confirmMask">
-  <div class="dialog">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
     <div class="dialog-title" id="confirmTitle">提示</div>
     <div class="dialog-text" id="confirmText"></div>
     <div class="dialog-actions">
@@ -90,9 +167,9 @@ function page_end($opt = array())
 </div>
 
 <!-- 轻提示 -->
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="js/common.js?v=2"></script>
+<script src="js/common.js?v=3"></script>
 <?php foreach ($js as $j): ?>
 <script src="js/<?php echo h($j); ?>"></script>
 <?php endforeach; ?>
@@ -101,13 +178,31 @@ function page_end($opt = array())
 <?php
 }
 
-function tab_icon($name)
+/** 侧栏单项 */
+function side_item($key, $label, $url, $icon, $active)
 {
-    if ($name === 'home') {
-        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>';
-    }
-    if ($name === 'msg') {
-        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H7l-4 3v-6a8 8 0 1 1 18-5z"/></svg>';
-    }
-    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>';
+    $class = 'side-item' . ($active === $key ? ' active' : '');
+    return '<a class="' . $class . '" href="' . h($url) . '">' . side_icon($icon) . '<span>' . h($label) . '</span></a>';
+}
+
+/** 侧栏图标 */
+function side_icon($name)
+{
+    $paths = array(
+        'home' => '<path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/>',
+        'pen' => '<path d="m4 20 4.5-1 10-10-3.5-3.5-10 10L4 20z"/><path d="m13.5 6.5 3.5 3.5"/>',
+        'wallet' => '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1"/>',
+        'chart' => '<path d="M4 20V11M10 20V5M16 20v-7"/><path d="M2 20h20"/>',
+        'list' => '<path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+        'calendar' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+        'grid' => '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/>',
+        'folder' => '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+        'users' => '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path d="M16 5.5a3 3 0 0 1 0 5.5M18 15c2 .8 3 2.2 3 5"/>',
+        'coin' => '<circle cx="12" cy="12" r="9"/><path d="m8.5 8 3.5 4 3.5-4M8.5 13h7M8.5 16h7"/>',
+        'link' => '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/>',
+        'bell' => '<path d="M18 15V10a6 6 0 0 0-12 0v5l-2 3h16l-2-3z"/><path d="M10 21h4"/>',
+        'user' => '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>'
+    );
+    $path = isset($paths[$name]) ? $paths[$name] : $paths['home'];
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $path . '</svg>';
 }

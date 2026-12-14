@@ -1,0 +1,24 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>工资管理预览</title>
+<link rel="stylesheet" href="css/base.css"><link rel="stylesheet" href="css/pages.css"></head>
+<body data-page="wage"><div class="app-shell">
+<aside class="sidebar"><a class="brand" href="#"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 18V10M10 18V5M15 18v-6M20 18V8"/></svg></span><span class="brand-copy"><strong>记工</strong><small>工地管理工作台</small></span></a><nav class="side-nav"><p class="side-caption">基础管理</p><a class="side-item active" href="#"><span>工资管理</span></a></nav></aside>
+<div class="app-body"><header class="topbar"><div class="topbar-left"><div class="crumb"><span>基础管理</span><i>/</i><strong>工资管理</strong></div></div><div class="topbar-right"><a class="top-back">返回</a><button class="btn btn-sm btn-primary">+ 添加工种</button><span class="user-chip"><span class="user-avatar">张</span><span class="user-name">张班组长</span></span></div></header>
+<main class="page">
+<div class="field-hint" style="background:#fff;margin-bottom:14px">按工种设置每天工资，成员记工时自动按所属工种计算工钱。点卡片可修改。</div>
+<div class="wage-grid"><button class="wage-card" type="button"><span class="w-icon">大</span><span class="w-info"><span class="w-name">大工</span><span class="w-hours">10 小时/工</span></span><span class="w-money">350<em>元/天</em></span><i class="chev"></i></button><button class="wage-card" type="button"><span class="w-icon">小</span><span class="w-info"><span class="w-name">小工</span><span class="w-hours">10 小时/工</span></span><span class="w-money">220<em>元/天</em></span><i class="chev"></i></button><button class="wage-card" type="button"><span class="w-icon">钢</span><span class="w-info"><span class="w-name">钢筋工</span><span class="w-hours">10 小时/工</span></span><span class="w-money">380<em>元/天</em></span><i class="chev"></i></button><button class="wage-card" type="button"><span class="w-icon">木</span><span class="w-info"><span class="w-name">木工</span><span class="w-hours">10 小时/工</span></span><span class="w-money">320<em>元/天</em></span><i class="chev"></i></button><button class="wage-card" type="button"><span class="w-icon">混</span><span class="w-info"><span class="w-name">混凝土工</span><span class="w-hours">10 小时/工</span></span><span class="w-money">300<em>元/天</em></span><i class="chev"></i></button><button class="wage-card" type="button"><span class="w-icon">电</span><span class="w-info"><span class="w-name">电工</span><span class="w-hours">10 小时/工</span></span><span class="w-money">400<em>元/天</em></span><i class="chev"></i></button><button class="wage-card" type="button"><span class="w-icon">架</span><span class="w-info"><span class="w-name">架子工</span><span class="w-hours">10 小时/工</span></span><span class="w-money">360<em>元/天</em></span><i class="chev"></i></button><button class="wage-card" type="button"><span class="w-icon">普</span><span class="w-info"><span class="w-name">普工</span><span class="w-hours">10 小时/工</span></span><span class="w-money">200<em>元/天</em></span><i class="chev"></i></button></div>
+</main></div></div>
+
+<div class="mask show" id="sheetJob"><div class="dialog job-dialog">
+<div class="dialog-title">修改工种</div>
+<div class="job-form">
+<div class="field"><span class="field-label">工种</span><input class="js-field" value="钢筋工"></div>
+<div class="field"><span class="field-label">每天工资</span><input class="js-field" value="380"><span class="job-unit">元/天</span></div>
+<div class="field"><span class="field-label">计工时长</span><input class="js-field" value="9"><span class="job-unit">小时算1个工</span></div>
+<div class="field-hint" style="padding-left:0">每天工资 ÷ 计工时长 = 每小时工资，加班和小时工都按此计算。工地常见 10 小时算 1 个工。</div>
+</div>
+<div class="dialog-actions job-dialog-actions">
+<button class="dlg-btn danger" style="margin-right:auto">删除</button>
+<button class="dlg-btn">取消</button>
+<button class="dlg-btn primary">保存</button>
+</div>
+</div></div></body></html>

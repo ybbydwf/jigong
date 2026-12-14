@@ -34,12 +34,13 @@ $dataUid = $uid;
 $ctx = project_ctx($uid, $defaultProject);
 if ($ctx) { $dataUid = $ctx['owner_uid']; }
 
+// 初次加载按默认项目隔离（通用成员 + 该项目专属），与切换项目时的 member_api list 保持一致
 $stmt = $pdo->prepare('SELECT m.id, m.name, m.avatar, m.is_default, m.job_type, COALESCE(j.daily_wage, 0) AS wage, j.hours_per_unit AS hours
                        FROM members m
                        LEFT JOIN job_types j ON j.user_id = m.user_id AND j.name = m.job_type
-                       WHERE m.user_id = :uid AND m.status = 1
+                       WHERE m.user_id = :uid AND m.status = 1 AND (m.project_id = :pid OR m.project_id = 0)
                        ORDER BY m.is_default DESC, m.id ASC');
-$stmt->execute(array(':uid' => $dataUid));
+$stmt->execute(array(':uid' => $dataUid, ':pid' => $defaultProject));
 $members = $stmt->fetchAll();
 
 $data = array(
@@ -66,78 +67,65 @@ page_head(array('title' => '记一笔', 'back' => 'index.php', 'page' => 'record
   <button class="seg-tab" type="button" data-type="short">短工</button>
 </div>
 
-<section class="card">
-  <button class="row" type="button" id="rowProject">
-    <span class="row-label">项目名称</span>
-    <span class="row-value"><b id="projectText">请选择</b><i class="chev"></i></span>
+<div class="record-layout">
+<div class="record-left">
+
+<section class="card form-fields rec-fields rec-base">
+  <button class="field field-link" type="button" id="rowProject">
+    <span class="field-label">项目名称</span>
+    <span class="field-val"><b id="projectText">请选择</b><i class="chev"></i></span>
   </button>
-  <button class="row" type="button" id="rowDate">
-    <span class="row-label">日期</span>
-    <span class="row-value"><b id="dateText"></b><i class="chev"></i></span>
+  <button class="field field-link" type="button" id="rowDate">
+    <span class="field-label">日期</span>
+    <span class="field-val"><b id="dateText"></b><i class="chev"></i></span>
   </button>
 </section>
 
-<section class="card">
-  <div class="member-tools">
-    <label class="chk"><input type="checkbox" id="checkAll"><span class="box"></span><span>全选</span></label>
-    <label class="chk"><input type="checkbox" id="checkLast" checked><span class="box"></span><span>默认上次成员</span></label>
-    <a class="mini-btn" href="members.php">成员管理</a>
-  </div>
-  <div class="member-grid" id="memberGrid"></div>
-</section>
-
-<section class="card" id="pointSection">
-  <div class="form-row">
-    <span class="form-label">上班</span>
+<section class="card form-fields rec-fields" id="pointSection">
+  <div class="field field-wide">
+    <span class="field-label">上班</span>
     <div class="opt-grid" id="attGrid">
       <button class="opt active" type="button" data-value="full">1个工</button>
-      <button class="opt" type="button" data-value="half_am">0.5个工上午</button>
-      <button class="opt" type="button" data-value="half_pm">0.5个工下午</button>
+      <button class="opt" type="button" data-value="half_am">上午</button>
+      <button class="opt" type="button" data-value="half_pm">下午</button>
       <button class="opt" type="button" data-value="rest">休息</button>
       <button class="opt" type="button" data-value="custom">输入</button>
     </div>
   </div>
-  <div class="form-row">
-    <span class="form-label">加班</span>
+  <div class="field field-wide">
+    <span class="field-label">加班</span>
     <div class="opt-grid" id="otGrid">
       <button class="opt active" type="button" data-hours="0">无</button>
-      <button class="opt" type="button" data-hours="1">1小时</button>
-      <button class="opt" type="button" data-hours="2">2小时</button>
-      <button class="opt" type="button" data-hours="3">3小时</button>
-      <button class="opt" type="button" data-hours="custom">输入</button>
+      <button class="opt" type="button" data-hours="custom">自定义</button>
     </div>
   </div>
 </section>
 
-<section class="card" id="hourSection" style="display:none">
-  <div class="form-row">
-    <span class="form-label">工数</span>
-    <div class="opt-grid">
-      <input class="js-field" type="number" id="hoursInput" placeholder="输入小时数，如 4" min="0" step="0.5"
-             style="flex:1;border:0;outline:none;background:#f5f5f7;border-radius:6px;padding:8px 10px;text-align:right">
-    </div>
+<section class="card form-fields rec-fields" id="hourSection" style="display:none">
+  <div class="field field-wide">
+    <span class="field-label">工数</span>
+    <input class="js-field" type="number" id="hoursInput" placeholder="输入小时数，如 4" min="0" step="0.5">
   </div>
 </section>
 
-<section class="card" id="pieceSection" style="display:none">
-  <div class="field"><span class="field-label">工作内容</span><input class="js-field" type="text" id="pieceContent" placeholder="如 砌墙"></div>
+<section class="card form-fields rec-fields" id="pieceSection" style="display:none">
   <div class="field"><span class="field-label">单价</span><input class="js-field" type="number" id="piecePrice" placeholder="元/单位" min="0" step="0.01"></div>
   <div class="field"><span class="field-label">数量</span><input class="js-field" type="number" id="pieceQty" placeholder="数量" min="0" step="0.01"></div>
+  <div class="field field-wide"><span class="field-label">工作内容</span><input class="js-field" type="text" id="pieceContent" placeholder="如 砌墙"></div>
 </section>
 
-<section class="card" id="shortSection" style="display:none">
-  <div class="field"><span class="field-label">每人工资</span><input class="js-field" type="number" id="shortWage" placeholder="元" min="0" step="0.01"></div>
+<section class="card form-fields rec-fields" id="shortSection" style="display:none">
+  <div class="field field-wide"><span class="field-label">每人工资</span><input class="js-field" type="number" id="shortWage" placeholder="元" min="0" step="0.01"></div>
 </section>
 
-<section class="card">
-  <div class="form-row fee-head">
-    <span class="form-label">其他费用（每人）</span>
+<section class="card rec-extra">
+  <div class="rec-extra-head">
+    <span class="rec-extra-title">其他费用（每人）</span>
     <button class="mini-btn" type="button" id="btnAddFee">+ 添加费用</button>
   </div>
   <div id="feeList"></div>
-  <div class="field-hint" style="padding:0 0 8px">按所选每人计算，如 2 人各 10 元车费 = 20 元。</div>
   <div class="total-row">
-    <span class="form-label">合计</span>
+    <span class="rec-extra-title">合计</span>
     <b class="total-value" id="totalText">0.0元</b>
   </div>
   <textarea class="textarea js-field" id="remark" rows="2" placeholder="备注（200 字以内）" maxlength="200"></textarea>
@@ -148,6 +136,20 @@ page_head(array('title' => '记一笔', 'back' => 'index.php', 'page' => 'record
   </button>
   <input type="file" id="imageFile" accept="image/*" multiple hidden>
 </section>
+</div><!-- /record-left -->
+
+<aside class="record-right">
+  <section class="card member-card">
+    <div class="member-tools">
+      <label class="chk"><input type="checkbox" id="checkAll"><span class="box"></span><span>全选</span></label>
+      <label class="chk"><input type="checkbox" id="checkLast" checked><span class="box"></span><span>默认上次成员</span></label>
+      <a class="mini-btn" href="members.php">成员管理</a>
+    </div>
+    <div class="member-grid" id="memberGrid"></div>
+    <div class="member-pager" id="memberPager"></div>
+  </section>
+</aside>
+</div><!-- /record-layout -->
 
 <div class="actionbar">
   <button class="btn btn-outline" type="button" id="btnFlow">流水列表</button>
@@ -217,4 +219,4 @@ page_head(array('title' => '记一笔', 'back' => 'index.php', 'page' => 'record
 
 <script>window.RECORD_DATA = <?php echo json_encode($data, JSON_UNESCAPED_UNICODE); ?>;</script>
 <?php
-page_end(array('js' => array('record.js?v=6')));
+page_end(array('js' => array('record.js?v=7')));

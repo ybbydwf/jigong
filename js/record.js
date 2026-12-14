@@ -5,6 +5,8 @@
   var DATA = window.RECORD_DATA || { projects: [], members: [], projectId: 0, today: '' };
   var ATT_QTY = { full: 1, half_am: 0.5, half_pm: 0.5, rest: 0 };
   var HOURS_PER_WORKDAY = Number(DATA.hoursPerWorkday) || 10; // 工地按 10 小时算 1 个工
+  var MEMBER_PAGE_SIZE = 20;
+  var memberPage = 1;
 
   var state = {
     type: 'point',
@@ -214,6 +216,7 @@
       });
       state.selected = {};
       DATA.members.forEach(function (m) { state.selected[m.id] = true; });
+      memberPage = 1;
       renderMembers();
       syncCheckAll();
       updateTotal();
@@ -222,11 +225,18 @@
 
   function renderMembers() {
     var box = $('memberGrid');
+    var pager = $('memberPager');
     if (!DATA.members.length) {
       box.innerHTML = '<p style="font-size:13px;color:#b3b3ba">暂无成员，请点击「成员管理」添加</p>';
+      if (pager) { pager.innerHTML = ''; }
       return;
     }
-    box.innerHTML = DATA.members.map(function (m) {
+    var pages = Math.max(1, Math.ceil(DATA.members.length / MEMBER_PAGE_SIZE));
+    if (memberPage > pages) { memberPage = pages; }
+    if (memberPage < 1) { memberPage = 1; }
+    var start = (memberPage - 1) * MEMBER_PAGE_SIZE;
+    var list = DATA.members.slice(start, start + MEMBER_PAGE_SIZE);
+    box.innerHTML = list.map(function (m) {
       var on = !!state.selected[m.id];
       return '<button class="member' + (on ? ' selected' : '') + '" type="button" data-id="' + m.id + '">' +
         '<span class="m-avatar">' + (m.avatar ? '<img src="' + escapeHtml(m.avatar) + '" alt="">' : escapeHtml(m.name.slice(0, 1))) + '</span>' +
@@ -234,6 +244,20 @@
         '<span class="m-name">' + escapeHtml(m.name) + '</span>' +
         '</button>';
     }).join('');
+    renderMemberPager(pager, pages);
+  }
+
+  function renderMemberPager(pager, pages) {
+    if (!pager) { return; }
+    if (pages <= 1) { pager.innerHTML = ''; return; }
+    var html = '<span class="pager-label">第 ' + memberPage + ' / ' + pages + ' 页</span>' +
+      '<button type="button" class="pager-btn" data-page="prev"' + (memberPage <= 1 ? ' disabled' : '') + '>上一页</button>';
+    for (var p = 1; p <= pages; p++) {
+      html += '<button type="button" class="pager-num' + (p === memberPage ? ' active' : '') +
+        '" data-page="' + p + '">' + p + '</button>';
+    }
+    html += '<button type="button" class="pager-btn" data-page="next"' + (memberPage >= pages ? ' disabled' : '') + '>下一页</button>';
+    pager.innerHTML = html;
   }
 
   $('memberGrid').addEventListener('click', function (e) {
@@ -244,6 +268,17 @@
     renderMembers();
     syncCheckAll();
     updateTotal();
+  });
+
+  $('memberPager').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-page]');
+    if (!btn || btn.disabled) { return; }
+    var v = btn.getAttribute('data-page');
+    var pages = Math.max(1, Math.ceil(DATA.members.length / MEMBER_PAGE_SIZE));
+    if (v === 'prev') { memberPage = Math.max(1, memberPage - 1); }
+    else if (v === 'next') { memberPage = Math.min(pages, memberPage + 1); }
+    else { memberPage = Math.min(pages, Math.max(1, Number(v) || 1)); }
+    renderMembers();
   });
 
   function syncCheckAll() {

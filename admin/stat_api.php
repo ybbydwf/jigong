@@ -73,7 +73,7 @@ if ($action === 'payment_records') {
     $cond = $sharedIds
         ? '(pay.user_id = :uid OR pay.project_id IN (' . implode(',', $sharedIds) . '))'
         : 'pay.user_id = :uid';
-    $stmt = $pdo->prepare('SELECT pay.*, m.name AS member_name, p.name AS project_name
+    $stmt = $pdo->prepare('SELECT pay.*, m.name AS member_name, m.phone AS member_phone, p.name AS project_name
                            FROM payments pay
                            LEFT JOIN members m ON m.id = pay.member_id
                            LEFT JOIN projects p ON p.id = pay.project_id
@@ -82,7 +82,7 @@ if ($action === 'payment_records') {
     $stmt->execute(array(':uid' => $uid));
     json_out(0, 'ok', array_map(function ($r) {
         return array(
-            'id' => (int)$r['id'], 'project_id' => (int)$r['project_id'], 'member_name' => $r['member_name'], 'project_name' => $r['project_name'],
+            'id' => (int)$r['id'], 'project_id' => (int)$r['project_id'], 'member_name' => $r['member_name'], 'member_phone' => $r['member_phone'], 'project_name' => $r['project_name'],
             'amount' => (float)$r['amount'], 'pay_date' => $r['pay_date'], 'remark' => $r['remark'],
             'item_name' => $r['item_name'], 'pay_method' => $r['pay_method'], 'created_at' => $r['created_at'],
         );
@@ -108,10 +108,10 @@ if ($action === 'payment_tree') {
     $ownerUids = array();
     foreach ($scopes as $s) { $ownerUids[(int)$s['uid']] = true; }
     foreach (array_keys($ownerUids) as $mu) {
-        $stmt = $pdo->prepare('SELECT id, name, is_default FROM members WHERE user_id = :uid AND status = 1');
+        $stmt = $pdo->prepare('SELECT id, name, phone, is_default FROM members WHERE user_id = :uid AND status = 1');
         $stmt->execute(array(':uid' => $mu));
         foreach ($stmt->fetchAll() as $m) {
-            $members[(int)$m['id']] = array('name' => $m['name'], 'is_default' => (int)$m['is_default']);
+            $members[(int)$m['id']] = array('name' => $m['name'], 'phone' => (string)$m['phone'], 'is_default' => (int)$m['is_default']);
         }
     }
 
@@ -188,6 +188,7 @@ if ($action === 'payment_tree') {
         $total += $unpaid;
         $out[] = array(
             'member_id' => $mid, 'member_name' => $members[$mid]['name'],
+            'member_phone' => $members[$mid]['phone'],
             'is_default' => $members[$mid]['is_default'],
             'project_id' => $r['project_id'],
             'project_name' => $r['project_name'] !== '' ? $r['project_name'] : '未选项目',
@@ -323,6 +324,8 @@ if ($action === 'reconcile') {
     $pCond = $project_id > 0 ? ' AND pay.project_id = :pidp' : '';
     $qCond = $project_id > 0 ? ' AND r3.project_id = :pidq' : '';
     $having = $project_id > 0 ? ' HAVING (earn <> 0 OR paid <> 0)' : '';
+    // 选中具体项目时成员只取该项目成员 + 通用成员，避免别项目专属成员混入
+    $mCond = $project_id > 0 ? ' AND (m.project_id = :pidm OR m.project_id = 0)' : '';
 
     $out = array();
     foreach ($ownerUids as $ou) {
@@ -334,7 +337,7 @@ if ($action === 'reconcile') {
                         WHERE r2.user_id = :u4 AND r2.status = 1 AND r2.work_date BETWEEN :f4 AND :t4
                           AND EXISTS (SELECT 1 FROM work_record_items i2 WHERE i2.record_id = r2.id AND i2.member_id = m.id)" . $eCond . "), 0) AS earn,
             COALESCE((SELECT SUM(pay.amount) FROM payments pay WHERE pay.member_id = m.id AND pay.user_id = :u2 AND pay.pay_date BETWEEN :f2 AND :t2" . $pCond . "), 0) AS paid
-            FROM members m WHERE m.user_id = :u3 AND m.status = 1" . $having . " ORDER BY m.is_default DESC, m.id ASC";
+            FROM members m WHERE m.user_id = :u3 AND m.status = 1" . $mCond . $having . " ORDER BY m.is_default DESC, m.id ASC";
         $stmt = $pdo->prepare($sql);
         $params = array(':u1' => $ou, ':u2' => $ou, ':u3' => $ou, ':u4' => $ou,
             ':f1' => $from, ':t1' => $to, ':f2' => $from, ':t2' => $to, ':f4' => $from, ':t4' => $to,
@@ -344,6 +347,7 @@ if ($action === 'reconcile') {
             $params[':pide'] = $project_id;
             $params[':pidp'] = $project_id;
             $params[':pidq'] = $project_id;
+            $params[':pidm'] = $project_id;
         }
         $stmt->execute($params);
         foreach ($stmt->fetchAll() as $r) {

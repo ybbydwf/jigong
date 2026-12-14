@@ -55,19 +55,26 @@ function zip_bytes($files)
  * @param string $sheetName
  * @param array  $headers
  * @param array  $rows
+ * @param string $metaLine 可选的说明行（如日期区间、项目），显示在表头上方
  */
-function build_simple_xlsx($sheetName, $headers, $rows)
+function build_simple_xlsx($sheetName, $headers, $rows, $metaLine = '')
 {
     $lastCol = col_letter(count($headers));
     $sheetRows = '';
-    $r = 1;
+    $hasMeta = ($metaLine !== '');
+    $headRow = $hasMeta ? 2 : 1;
+
+    if ($hasMeta) {
+        $sheetRows .= '<row r="1"><c r="A1" s="2" t="inlineStr"><is><t>' . xesc($metaLine) . '</t></is></c></row>';
+    }
 
     $cells = '';
     foreach ($headers as $i => $h) {
-        $cells .= '<c r="' . col_letter($i + 1) . $r . '" t="inlineStr"><is><t>' . xesc($h) . '</t></is></c>';
+        $cells .= '<c r="' . col_letter($i + 1) . $headRow . '" s="1" t="inlineStr"><is><t>' . xesc($h) . '</t></is></c>';
     }
-    $sheetRows .= '<row r="' . $r . '">' . $cells . '</row>';
+    $sheetRows .= '<row r="' . $headRow . '">' . $cells . '</row>';
 
+    $r = $headRow;
     foreach ($rows as $row) {
         $r++;
         $cells = '';
@@ -82,15 +89,20 @@ function build_simple_xlsx($sheetName, $headers, $rows)
         . '<col min="3" max="3" width="22" customWidth="1"/>'
         . '<col min="4" max="' . count($headers) . '" width="10" customWidth="1"/></cols>';
 
+    $freezeRows = $hasMeta ? 2 : 1;
+    $topLeft = 'D' . ($freezeRows + 1);
+    $mergeCells = $hasMeta ? '<mergeCells count="1"><mergeCell ref="A1:' . $lastCol . '1"/></mergeCells>' : '';
+
     $sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
         . ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
         . '<dimension ref="A1:' . $lastCol . $r . '"/>'
         . '<sheetViews><sheetView workbookViewId="0">'
-        . '<pane xSplit="3" ySplit="1" topLeftCell="D2" activePane="bottomRight" state="frozen"/>'
+        . '<pane xSplit="3" ySplit="' . $freezeRows . '" topLeftCell="' . $topLeft . '" activePane="bottomRight" state="frozen"/>'
         . '</sheetView></sheetViews>'
         . $cols
         . '<sheetData>' . $sheetRows . '</sheetData>'
+        . $mergeCells
         . '</worksheet>';
 
     $contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -118,11 +130,14 @@ function build_simple_xlsx($sheetName, $headers, $rows)
             . '</Relationships>',
         'xl/styles.xml' => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-            . '<fonts count="1"><font><sz val="11"/><name val="宋体"/></font></fonts>'
+            . '<fonts count="2"><font><sz val="11"/><name val="宋体"/></font><font><b/><sz val="11"/><name val="宋体"/></font></fonts>'
             . '<fills count="1"><fill><patternFill patternType="none"/></fill></fills>'
             . '<borders count="1"><border/></borders>'
             . '<cellStyleXfs count="1"><xf/></cellStyleXfs>'
-            . '<cellXfs count="1"><xf xfId="0"/></cellXfs>'
+            . '<cellXfs count="3"><xf xfId="0"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>'
+            . '</cellXfs>'
             . '</styleSheet>',
         'xl/worksheets/sheet1.xml' => $sheet,
     );

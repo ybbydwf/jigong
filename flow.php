@@ -11,7 +11,7 @@ page_head(array('title' => '流水', 'back' => 'index.php', 'page' => 'flow', 'n
   </div>
   <div class="searchbar searchbar-strong">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
-    <input type="text" id="searchInput" class="js-field" placeholder="搜索成员 / 项目">
+    <input type="text" id="searchInput" class="js-field" placeholder="搜索姓名 / 手机号 / 项目">
   </div>
   <div class="proj-pick">
     <button type="button" class="flow-proj-btn" id="flowProjBtn">
@@ -61,4 +61,4 @@ page_head(array('title' => '流水', 'back' => 'index.php', 'page' => 'flow', 'n
   </div>
 </div>
 <?php
-page_end(array('js' => array('flow.js?v=8')));
+page_end(array('js' => array('flow.js?v=10')));

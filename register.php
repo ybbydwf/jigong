@@ -15,8 +15,8 @@ try { ensure_schema(); } catch (Exception $e) {}
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>注册 · 记工</title>
-<link rel="stylesheet" href="css/base.css?v=1">
-<link rel="stylesheet" href="css/pages.css?v=1">
+<link rel="stylesheet" href="css/base.css?v=3">
+<link rel="stylesheet" href="css/pages.css?v=51">
 </head>
 <body class="auth-page">
 
@@ -63,7 +63,7 @@ try { ensure_schema(); } catch (Exception $e) {}
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="js/common.js?v=1"></script>
+<script src="js/common.js?v=3"></script>
 <script src="js/auth.js?v=1"></script>
 </body>
 </html>

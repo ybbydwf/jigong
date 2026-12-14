@@ -2,7 +2,7 @@
   <view class="page">
     <view class="flow-topbar">
       <view class="search">
-        <input class="search-input" v-model="keyword" type="text" placeholder="搜索成员 / 项目"
+        <input class="search-input" v-model="keyword" type="text" placeholder="搜索姓名 / 手机号 / 项目"
           placeholder-class="search-ph" confirm-type="search" />
       </view>
       <view class="proj-btn" @tap="openProj">
@@ -20,6 +20,13 @@
       </view>
       <view class="flow-tab" :class="tab == 'pending' ? 'flow-tab-on' : ''" @tap="switchTab('pending')">
         <text class="flow-tab-text" :class="tab == 'pending' ? 'flow-tab-text-on' : ''">待确认{{ pendingCountText() }}</text>
+      </view>
+    </view>
+
+    <view class="focus-bar" v-if="focusDate != ''">
+      <text class="focus-text">仅看 {{ focusDate }} 的流水</text>
+      <view class="focus-clear" @tap="clearFocus">
+        <text class="focus-clear-text">查看全部</text>
       </view>
     </view>
 
@@ -81,7 +88,7 @@
 
         <view class="card" v-if="groups.length == 0">
           <view class="empty-box">
-            <text class="empty-text">还没有记工记录，去「记一笔」吧</text>
+            <text class="empty-text">{{ focusDate != '' ? '这一天没有记工记录' : '还没有记工记录，去「记一笔」吧' }}</text>
           </view>
         </view>
         </view>
@@ -206,7 +213,7 @@
 
 <script setup lang="uts">
   import { ref, computed } from 'vue'
-  import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
+  import { onLoad, onShow, onPullDownRefresh } from '@dcloudio/uni-app'
   import { apiGet, apiPost, jNum, jStr, jArr, money as apiMoney, numText as apiNumText, checkAuth } from '@/utils/api.uts'
 
   class FlowItem {
@@ -214,6 +221,7 @@
     memberId: number = 0
     projectId: number = 0
     memberName: string = ''
+    memberPhone: string = ''
     projectName: string = ''
     date: string = ''
     workType: string = ''
@@ -229,6 +237,7 @@
     id: number = 0
     projectId: number = 0
     memberName: string = ''
+    memberPhone: string = ''
     projectName: string = ''
     amount: number = 0
     payDate: string = ''
@@ -299,6 +308,7 @@
   const projList = ref<ProjItem[]>([])
   const projVisible = ref(false)
   const batchMode = ref(false)
+  const focusDate = ref('')
   const paySheetVisible = ref(false)
   const payAmount = ref(0)
   const payMember = ref('')
@@ -314,12 +324,17 @@
   const groups = computed<DayGroup[]>(() => {
     const gs: DayGroup[] = []
     const kw = keyword.value.trim().toLowerCase()
+    const fd = focusDate.value
     for (let i = 0; i < flows.value.length; i++) {
       const f = flows.value[i]
+      if (fd != '' && f.date != fd) {
+        continue
+      }
       if (kw != '') {
         const mn = f.memberName.toLowerCase()
+        const mp = f.memberPhone.toLowerCase()
         const pn = f.projectName.toLowerCase()
-        if (mn.indexOf(kw) < 0 && pn.indexOf(kw) < 0) {
+        if (mn.indexOf(kw) < 0 && mp.indexOf(kw) < 0 && pn.indexOf(kw) < 0) {
           continue
         }
       }
@@ -358,10 +373,14 @@
     }
     for (let i = 0; i < pays.value.length; i++) {
       const p = pays.value[i]
+      if (fd != '' && p.payDate != fd) {
+        continue
+      }
       if (kw != '') {
         const mn = p.memberName.toLowerCase()
+        const mp = p.memberPhone.toLowerCase()
         const pn = p.projectName.toLowerCase()
-        if (mn.indexOf(kw) < 0 && pn.indexOf(kw) < 0) {
+        if (mn.indexOf(kw) < 0 && mp.indexOf(kw) < 0 && pn.indexOf(kw) < 0) {
           continue
         }
       }
@@ -521,7 +540,11 @@
   }
 
   function loadList() {
-    apiGet('/admin/record_api.php?action=flow_list&limit=200', null, (body) => {
+    let url = '/admin/record_api.php?action=flow_list&limit=200'
+    if (focusDate.value != '') {
+      url = '/admin/record_api.php?action=flow_list&limit=200&date=' + focusDate.value
+    }
+    apiGet(url, null, (body) => {
       if (!checkAuth(body)) {
         return
       }
@@ -538,6 +561,7 @@
         f.memberId = jNum(o, 'member_id')
         f.projectId = jNum(o, 'project_id')
         f.memberName = jStr(o, 'member_name')
+        f.memberPhone = jStr(o, 'member_phone')
         f.projectName = jStr(o, 'project_name')
         f.date = jStr(o, 'work_date')
         f.workType = jStr(o, 'work_type')
@@ -566,6 +590,7 @@
           p.id = jNum(o, 'id')
           p.projectId = jNum(o, 'project_id')
           p.memberName = jStr(o, 'member_name')
+          p.memberPhone = jStr(o, 'member_phone')
           p.projectName = jStr(o, 'project_name')
           p.amount = jNum(o, 'amount')
           p.payDate = jStr(o, 'pay_date')
@@ -754,6 +779,42 @@
     loadPays()
     loadPending()
   }
+
+  // 从首页「最近记工」点进来时，定位到当天（并带上对应项目）
+  function applyFocus() {
+    const d = uni.getStorageSync('flow_focus_date')
+    if (d == null) {
+      return
+    }
+    const ds = d.toString()
+    if (ds == '') {
+      return
+    }
+    focusDate.value = ds
+    uni.removeStorageSync('flow_focus_date')
+
+    const pid = uni.getStorageSync('flow_focus_project_id')
+    uni.removeStorageSync('flow_focus_project_id')
+    const pname = uni.getStorageSync('flow_focus_project_name')
+    uni.removeStorageSync('flow_focus_project_name')
+    if (pid != null && pid.toString() != '' && pid.toString() != '0') {
+      projectId.value = parseInt(pid.toString())
+      projName.value = pname == null ? '所有项目' : pname.toString()
+    }
+    tab.value = 'flow'
+  }
+
+  function clearFocus() {
+    focusDate.value = ''
+    projectId.value = 0
+    projName.value = '所有项目'
+    loadList()
+  }
+
+  // 页面创建时读一次定位参数（读后即清，避免残留影响下次进入）
+  onLoad((options) => {
+    applyFocus()
+  })
 
   onShow(() => {
     loadProjects()
@@ -1013,6 +1074,32 @@
   .flow-tab-text-on {
     color: #2f6be6;
     font-weight: 600;
+  }
+
+  .focus-bar {
+    flex-shrink: 0;
+    padding: 14rpx 24rpx;
+    background-color: #eaf1ff;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .focus-text {
+    font-size: 24rpx;
+    color: #2f6be6;
+  }
+
+  .focus-clear {
+    padding: 6rpx 18rpx;
+    border-radius: 20rpx;
+    background-color: #ffffff;
+  }
+
+  .focus-clear-text {
+    font-size: 23rpx;
+    color: #2f6be6;
   }
 
   .flow-badge {

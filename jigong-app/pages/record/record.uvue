@@ -47,12 +47,21 @@
             </view>
           </view>
           <view class="chips">
-            <view class="chip" v-for="(m, idx) in members" :key="m.id"
-              :class="m.selected ? 'chip-active' : ''" @tap="toggleMember(idx)">
+            <view class="chip" v-for="m in pagedMembers" :key="m.id"
+              :class="m.selected ? 'chip-active' : ''" @tap="toggleMember(m.id)">
               <text :class="m.selected ? 'chip-text-active' : 'chip-text'">{{ m.name }}</text>
             </view>
             <view v-if="members.length == 0" class="chips-empty">
               <text class="empty-text">暂无成员，请先在“成员管理”添加</text>
+            </view>
+          </view>
+          <view v-if="pageCount > 1" class="member-pager">
+            <view class="pager-btn" :class="memberPage <= 1 ? 'pager-disabled' : ''" @tap="prevMemberPage">
+              <text class="pager-btn-text">上一页</text>
+            </view>
+            <text class="pager-info">第 {{ memberPage }} / {{ pageCount }} 页</text>
+            <view class="pager-btn" :class="memberPage >= pageCount ? 'pager-disabled' : ''" @tap="nextMemberPage">
+              <text class="pager-btn-text">下一页</text>
             </view>
           </view>
         </view>
@@ -88,18 +97,9 @@
             <view class="opt" :class="overtime == 0 ? 'opt-active' : ''" @tap="setOvertime(0)">
               <text :class="overtime == 0 ? 'opt-text-active' : 'opt-text'">无</text>
             </view>
-            <view class="opt" :class="overtime == 1 ? 'opt-active' : ''" @tap="setOvertime(1)">
-              <text :class="overtime == 1 ? 'opt-text-active' : 'opt-text'">1h</text>
-            </view>
-            <view class="opt" :class="overtime == 2 ? 'opt-active' : ''" @tap="setOvertime(2)">
-              <text :class="overtime == 2 ? 'opt-text-active' : 'opt-text'">2h</text>
-            </view>
-            <view class="opt" :class="overtime == 3 ? 'opt-active' : ''" @tap="setOvertime(3)">
-              <text :class="overtime == 3 ? 'opt-text-active' : 'opt-text'">3h</text>
-            </view>
-            <view class="opt" :class="overtime > 3 || overtimeCustom ? 'opt-active' : ''" @tap="openOtDialog">
-              <text :class="overtime > 3 || overtimeCustom ? 'opt-text-active' : 'opt-text'">
-                {{ overtime > 3 || overtimeCustom ? numText(overtime) + 'h' : '自定义' }}
+            <view class="opt" :class="overtime > 0 ? 'opt-active' : ''" @tap="openOtDialog">
+              <text :class="overtime > 0 ? 'opt-text-active' : 'opt-text'">
+                {{ overtime > 0 ? numText(overtime) + 'h' : '自定义' }}
               </text>
             </view>
           </view>
@@ -318,10 +318,12 @@
     amount: string = ''
   }
 
+  const MEMBER_PAGE_SIZE = 20
   const projects = ref<Project[]>([])
   const members = ref<Member[]>([])
   const jobs = ref<Job[]>([])
   const expenses = ref<Expense[]>([])
+  const memberPage = ref(1)
 
   const projectId = ref(0)
   const projectName = ref('')
@@ -330,7 +332,6 @@
   const attendance = ref('full')
   const customQty = ref(1)
   const overtime = ref(0)
-  const overtimeCustom = ref(false)
   const hoursInput = ref('')
   const pieceContent = ref('')
   const piecePrice = ref('')
@@ -368,6 +369,20 @@
       if (!members.value[i].selected) { return false }
     }
     return true
+  })
+
+  const pageCount = computed<number>(() => {
+    if (members.value.length == 0) { return 1 }
+    return Math.ceil(members.value.length / MEMBER_PAGE_SIZE)
+  })
+
+  const pagedMembers = computed<Member[]>(() => {
+    const list: Member[] = []
+    const start = (memberPage.value - 1) * MEMBER_PAGE_SIZE
+    for (let i = start; i < members.value.length && i < start + MEMBER_PAGE_SIZE; i++) {
+      list.push(members.value[i])
+    }
+    return list
   })
 
   const dateDisplay = computed<string>(() => {
@@ -630,6 +645,7 @@
         list.push(m)
       }
       members.value = list
+      memberPage.value = 1
     }, (msg) => {
       showToast(msg)
     })
@@ -784,11 +800,17 @@
 
   function setOvertime(h: number) {
     overtime.value = h
-    overtimeCustom.value = false
   }
 
-  function toggleMember(index: number) {
-    if (index < 0 || index >= members.value.length) {
+  function toggleMember(id: number) {
+    let found = -1
+    for (let i = 0; i < members.value.length; i++) {
+      if (members.value[i].id == id) {
+        found = i
+        break
+      }
+    }
+    if (found < 0) {
       return
     }
     // uni-app x 中直接改数组元素字段不会触发刷新，需重建整个数组
@@ -801,10 +823,24 @@
       m.jobType = src.jobType
       m.wage = src.wage
       m.hours = src.hours
-      m.selected = i == index ? !src.selected : src.selected
+      m.selected = i == found ? !src.selected : src.selected
       list.push(m)
     }
     members.value = list
+  }
+
+  function prevMemberPage() {
+    if (memberPage.value <= 1) {
+      return
+    }
+    memberPage.value = memberPage.value - 1
+  }
+
+  function nextMemberPage() {
+    if (memberPage.value >= pageCount.value) {
+      return
+    }
+    memberPage.value = memberPage.value + 1
   }
 
   function toggleAll() {
@@ -906,7 +942,6 @@
         return
       }
       overtime.value = num
-      overtimeCustom.value = num > 3
     }
     dialogVisible.value = false
   }
@@ -987,6 +1022,8 @@
   }
 
   function goMembers() {
+    // 成员管理按项目隔离：把当前记工项目带过去
+    uni.setStorageSync('member_project_id', projectId.value)
     uni.navigateTo({
       url: '/pages/member/member'
     })
@@ -1324,6 +1361,39 @@
 
   .chips-empty {
     padding: 16rpx 0;
+  }
+
+  .member-pager {
+    padding: 4rpx 28rpx 24rpx 28rpx;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pager-btn {
+    padding: 10rpx 20rpx;
+    border-radius: 10rpx;
+    border-width: 1rpx;
+    border-style: solid;
+    border-color: #dcdce2;
+    background-color: #ffffff;
+    margin-right: 16rpx;
+  }
+
+  .pager-disabled {
+    opacity: 0.4;
+  }
+
+  .pager-info {
+    font-size: 24rpx;
+    color: #8a8a90;
+    margin-right: 16rpx;
+  }
+
+  .pager-btn-text {
+    font-size: 24rpx;
+    color: #2f6be6;
   }
 
   .opts {

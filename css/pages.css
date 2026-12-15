@@ -1205,6 +1205,56 @@ body[data-page="members"] .page { padding-bottom: calc(96px + var(--safe-bottom,
 .age-warn .m-age { background: #ffedc7; color: #a35d0c; }
 .age-danger .m-age { background: #ffdede; color: var(--danger); }
 
+/* ========== 成员卡片：资料不完整感叹号 + 悬停提示 ========== */
+.m-info .m-warn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  margin-left: 5px;
+  border: 1px solid #e8bf6a;
+  border-radius: 50%;
+  background: #fdf0d5;
+  color: #b8760f;
+  font-size: 11px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: help;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.m-info .m-warn::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  left: -10px;
+  min-width: 128px;
+  max-width: 220px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(32, 38, 52, .94);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.7;
+  text-align: left;
+  white-space: pre-line;
+  box-shadow: 0 8px 20px rgba(20, 30, 60, .22);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity .15s, transform .15s;
+  pointer-events: none;
+}
+.m-info .m-warn:hover::after,
+.m-info .m-warn:focus-visible::after,
+.m-info .m-warn.show::after { opacity: 1; visibility: visible; transform: translateY(0); }
+
 /* ========== 待确认：同款两列卡片 + 资料完整性详情 ========== */
 #applyList {
   display: grid;

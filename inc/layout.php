@@ -55,7 +55,7 @@ function page_head($opt = array())
 <meta name="theme-color" content="#111827">
 <title><?php echo h($title); ?> · <?php echo h(SITE_NAME); ?></title>
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/pages.css?v=54">
+<link rel="stylesheet" href="css/pages.css?v=55">
 <?php foreach ($css as $c): ?>
 <link rel="stylesheet" href="css/<?php echo h($c); ?>">
 <?php endforeach; ?>

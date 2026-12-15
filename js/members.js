@@ -57,9 +57,14 @@
         : '<b class="none">未设</b><em>日工资</em>';
       var phone = (m.phone || '').trim();
       var tel = phone ? 'tel:' + escapeHtml(phone) : '';
+      var missing = m.missing || [];
+      var warnHtml = missing.length
+        ? '<span class="m-warn" tabindex="0" role="button" aria-label="资料不完整" data-tip="' +
+          escapeHtml('资料不完整，缺少 ' + missing.length + ' 项：\n' + missing.join('\n')) + '">!</span>'
+        : '';
       var nameHtml = tel
-        ? '<a class="m-name m-tel" href="' + tel + '">' + escapeHtml(m.name) + (m.isDefault ? ' <span class="tag" style="font-size:10px">本人</span>' : '') + '</a>'
-        : '<span class="m-name">' + escapeHtml(m.name) + (m.isDefault ? ' <span class="tag" style="font-size:10px">本人</span>' : '') + '</span>';
+        ? '<a class="m-name m-tel" href="' + tel + '">' + escapeHtml(m.name) + warnHtml + (m.isDefault ? ' <span class="tag" style="font-size:10px">本人</span>' : '') + '</a>'
+        : '<span class="m-name">' + escapeHtml(m.name) + warnHtml + (m.isDefault ? ' <span class="tag" style="font-size:10px">本人</span>' : '') + '</span>';
       var phoneHtml = tel
         ? '<a class="m-phone m-tel" href="' + tel + '">' + escapeHtml(phone) + '</a>'
         : '<span class="m-phone">未填手机号</span>';
@@ -76,6 +81,17 @@
   }
 
   var avatarColors = ['av-blue', 'av-green', 'av-orange', 'av-purple', 'av-red', 'av-teal'];
+
+  /* 资料不完整感叹号：桌面端悬停显示，触屏点按切换 */
+  document.addEventListener('click', function (e) {
+    var warn = e.target.closest ? e.target.closest('.m-warn') : null;
+    var opened = warn && warn.classList.contains('show');
+    document.querySelectorAll('.m-warn.show').forEach(function (el) { el.classList.remove('show'); });
+    if (!warn) { return; }
+    e.preventDefault();
+    e.stopPropagation();
+    if (!opened) { warn.classList.add('show'); }
+  });
 
   /* 54-56 黄、>56 红，年龄由接口按身份证号实时计算，不入库 */
   function ageLevel(age) {

@@ -27,6 +27,28 @@ function member_photo_field($key)
     return isset($map[$key]) ? $map[$key] : '';
 }
 
+/** 资料完整性：返回未填写的字段名，口径与「报名资料详情」一致 */
+function member_missing_fields($m)
+{
+    $checks = array(
+        'phone' => '手机号',
+        'job_type' => '工种',
+        'id_card' => '身份证号',
+        'bank_card' => '银行卡号',
+        'bank_name' => '开户行',
+        'bank_card_photo' => '银行卡照片',
+        'id_card_front' => '身份证正面',
+        'id_card_back' => '身份证反面',
+    );
+    $missing = array();
+    foreach ($checks as $key => $label) {
+        if (trim((string)(isset($m[$key]) ? $m[$key] : '')) === '') {
+            $missing[] = $label;
+        }
+    }
+    return $missing;
+}
+
 if ($action === 'list') {
     $projectId = isset($_GET['project_id']) ? (int)$_GET['project_id'] : 0;
     $dataUid = $uid;
@@ -44,6 +66,7 @@ if ($action === 'list') {
         $params[':pid'] = $projectId;
     }
     $stmt = $pdo->prepare('SELECT m.id, m.name, m.phone, m.job_type, m.avatar, m.is_default, m.id_card,
+                           m.bank_card, m.bank_name, m.bank_card_photo, m.id_card_front, m.id_card_back,
                            COALESCE(j.daily_wage, 0) AS wage, COALESCE(j.hours_per_unit, 0) AS hours
                            FROM members m
                            LEFT JOIN job_types j ON j.user_id = m.user_id AND j.name = m.job_type
@@ -56,6 +79,7 @@ if ($action === 'list') {
             'jobType' => (string)$m['job_type'], 'wage' => (float)$m['wage'],
             'hours' => (float)$m['hours'], 'age' => id_card_age($m['id_card']),
             'avatar' => $m['avatar'], 'isDefault' => (int)$m['is_default'] === 1,
+            'missing' => member_missing_fields($m),
         );
     }, $stmt->fetchAll()));
 }

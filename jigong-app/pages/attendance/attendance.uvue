@@ -173,6 +173,17 @@
       </view>
     </view>
 
+    <view v-if="expShow" class="exp-mask">
+      <view class="exp-box">
+        <text class="exp-title">{{ expStage == 'down' ? '正在下载文件' : '正在生成文件' }}</text>
+        <view class="exp-track">
+          <view v-if="expStage == 'down'" class="exp-fill" :style="expFillStyle"></view>
+          <view v-else class="exp-block" :style="expBlockStyle"></view>
+        </view>
+        <text class="exp-tip">{{ expStage == 'down' ? expPercent + '%' : '正在整理考勤数据，请稍候' }}</text>
+      </view>
+    </view>
+
     <view v-if="toastVisible" class="toast">
       <text class="toast-text">{{ toastText }}</text>
     </view>
@@ -213,6 +224,12 @@
   const rangeVisible = ref(false)
   const dlVisible = ref(false)
   const busy = ref(false)
+  const expShow = ref(false)
+  const expStage = ref('gen')
+  const expPercent = ref(0)
+  const expFillStyle = ref('width:0%')
+  const expBlockStyle = ref('left:-28%')
+  let expTimer = 0
   const members = ref<AttMember[]>([])
   const dayCols = ref<AttCol[]>([])
   const grandText = ref('')
@@ -501,33 +518,106 @@
     }
     busy.value = true
     dlVisible.value = false
+    startExportUi()
     const url = serverBase() + '/admin/attendance_export.php?format=' + fmt +
       '&start=' + startDate.value + '&end=' + endDate.value +
       '&project_id=' + projectId.value.toString()
-    uni.downloadFile({
+    const task = uni.downloadFile({
       url: url,
       success: (res) => {
+        stopExportUi()
         if (res.statusCode != 200) {
           busy.value = false
           showToast('下载失败，请确认已登录')
           return
         }
-        uni.openDocument({
-          filePath: res.tempFilePath,
-          fileType: fmt == 'pdf' ? 'pdf' : 'xlsx',
-          showMenu: true,
-          success: () => {
-            busy.value = false
-          },
-          fail: () => {
-            busy.value = false
-            showToast('已下载，但未找到可打开该文件的应用')
-          }
-        })
+        const ext = fmt == 'pdf' ? 'pdf' : 'xlsx'
+        openNamedFile(res.tempFilePath, ext, exportFileName(ext))
       },
       fail: () => {
+        stopExportUi()
         busy.value = false
         showToast('下载失败，请检查网络')
+      }
+    })
+    task.onProgressUpdate((res) => {
+      setExportProgress(res.progress)
+    })
+  }
+
+  /* 导出进度：先生成（不定量来回滚动）→ 下载中（真实百分比） */
+  function startExportUi() {
+    expShow.value = true
+    expStage.value = 'gen'
+    expPercent.value = 0
+    expFillStyle.value = 'width:0%'
+    let pos = -28
+    expBlockStyle.value = 'left:' + pos.toString() + '%'
+    if (expTimer != 0) {
+      clearInterval(expTimer)
+    }
+    expTimer = setInterval(() => {
+      pos = pos + 6
+      if (pos > 100) {
+        pos = -28
+      }
+      expBlockStyle.value = 'left:' + pos.toString() + '%'
+    }, 120)
+  }
+
+  function setExportProgress(p: number) {
+    if (expTimer != 0) {
+      clearInterval(expTimer)
+      expTimer = 0
+    }
+    expStage.value = 'down'
+    expPercent.value = p
+    expFillStyle.value = 'width:' + p.toString() + '%'
+  }
+
+  function stopExportUi() {
+    expShow.value = false
+    if (expTimer != 0) {
+      clearInterval(expTimer)
+      expTimer = 0
+    }
+  }
+
+  /* 命名规则与网页端一致：考勤表_20261201-20261215.xlsx，一眼看出是什么、哪段时间 */
+  function exportFileName(ext: string): string {
+    return '考勤表_' + startDate.value.split('-').join('') + '-' + endDate.value.split('-').join('') + '.' + ext
+  }
+
+  /* 下载得到的是接口临时文件（英文接口名），先复制成中文文件名再打开 */
+  function openNamedFile(tempFilePath: string, fileType: string, fileName: string) {
+    const dest = uni.env.USER_DATA_PATH + '/' + fileName
+    uni.getFileSystemManager().copyFile({
+      srcPath: tempFilePath,
+      destPath: dest,
+      success: (res) => {
+        openDocFile(dest, fileType, tempFilePath)
+      },
+      fail: (err) => {
+        openDocFile(tempFilePath, fileType, '')
+      }
+    })
+  }
+
+  function openDocFile(path: string, fileType: string, fallback: string) {
+    uni.openDocument({
+      filePath: path,
+      fileType: fileType,
+      showMenu: true,
+      success: () => {
+        busy.value = false
+      },
+      fail: () => {
+        if (fallback != '') {
+          openDocFile(fallback, fileType, '')
+          return
+        }
+        busy.value = false
+        showToast('已下载，但未找到可打开该文件的应用')
       }
     })
   }
@@ -776,6 +866,66 @@
   .dl-cancel-text {
     font-size: 28rpx;
     color: #8a8a92;
+  }
+
+  .exp-mask {
+    position: fixed;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 999;
+  }
+
+  .exp-box {
+    width: 480rpx;
+    padding: 36rpx 32rpx 30rpx 32rpx;
+    border-radius: 20rpx;
+    background-color: #ffffff;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .exp-title {
+    font-size: 30rpx;
+    color: #222226;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .exp-track {
+    position: relative;
+    margin-top: 26rpx;
+    height: 14rpx;
+    border-radius: 7rpx;
+    background-color: #eef0f4;
+    overflow: hidden;
+  }
+
+  .exp-fill {
+    height: 14rpx;
+    border-radius: 7rpx;
+    background-color: #2f6be6;
+  }
+
+  .exp-block {
+    position: absolute;
+    top: 0;
+    width: 28%;
+    height: 14rpx;
+    border-radius: 7rpx;
+    background-color: #2f6be6;
+  }
+
+  .exp-tip {
+    margin-top: 18rpx;
+    font-size: 23rpx;
+    color: #9a9aa0;
+    text-align: center;
   }
 
   .att-wrap {

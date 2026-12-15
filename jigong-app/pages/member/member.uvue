@@ -28,6 +28,9 @@
             <view class="member-info">
               <view class="member-line">
                 <text class="member-name">{{ m.name }}</text>
+                <view class="warn-badge" v-if="m.missingText != ''" @tap.stop="showMissing(m)">
+                  <text class="warn-badge-text">!</text>
+                </view>
                 <text class="self-tag" v-if="m.isDefault">本人</text>
               </view>
               <text class="member-sub">{{ m.phone == '' ? '未填手机号' : m.phone }}</text>
@@ -194,6 +197,37 @@
       </view>
     </view>
 
+    <view v-if="warnVisible" class="mask" @tap="closeWarn">
+      <view class="sheet" @tap.stop="noop">
+        <view class="sheet-head">
+          <text class="sheet-cancel" @tap="closeWarn">关闭</text>
+          <text class="sheet-title">资料不完整</text>
+          <text class="sheet-placeholder"></text>
+        </view>
+        <view class="warn-body">
+          <text class="warn-tip">{{ warnName }} 还缺 {{ warnFields.length }} 项资料，补全后才能正常导出</text>
+          <view class="warn-item" v-for="(f, fi) in warnFields" :key="fi">
+            <view class="warn-dot"></view>
+            <text class="warn-item-text">{{ f }}</text>
+          </view>
+          <view class="warn-edit-btn" @tap="editFromWarn">
+            <text class="warn-edit-text">去补全资料</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="expShow" class="exp-mask">
+      <view class="exp-box">
+        <text class="exp-title">{{ expStage == 'down' ? '正在下载文件' : '正在生成文件' }}</text>
+        <view class="exp-track">
+          <view v-if="expStage == 'down'" class="exp-fill" :style="expFillStyle"></view>
+          <view v-else class="exp-block" :style="expBlockStyle"></view>
+        </view>
+        <text class="exp-tip">{{ expStage == 'down' ? expPercent + '%' : '正在整理成员资料与照片，请稍候' }}</text>
+      </view>
+    </view>
+
     <view v-if="toastVisible" class="toast">
       <text class="toast-text">{{ toastText }}</text>
     </view>
@@ -203,7 +237,7 @@
 <script setup lang="uts">
   import { ref, computed } from 'vue'
   import { onShow } from '@dcloudio/uni-app'
-  import { apiGet, apiPost, jNum, jStr, jArr, jBool, money as apiMoney, fullUrl, serverBase, checkAuth } from '@/utils/api.uts'
+  import { apiGet, apiPost, jNum, jStr, jArr, jBool, jStrArr, money as apiMoney, fullUrl, serverBase, checkAuth, todayStr } from '@/utils/api.uts'
 
   class ApplyRow {
     id: number = 0
@@ -241,6 +275,7 @@
     wage: number = 0
     isDefault: boolean = false
     avatarUrl: string = ''
+    missingText: string = ''
     checked: boolean = false
   }
 
@@ -250,6 +285,16 @@
   const toastVisible = ref(false)
   const toastText = ref('')
   const selectVisible = ref(false)
+  const warnVisible = ref(false)
+  const warnName = ref('')
+  const warnMemberId = ref(0)
+  const warnFields = ref<string[]>([])
+  const expShow = ref(false)
+  const expStage = ref('gen')
+  const expPercent = ref(0)
+  const expFillStyle = ref('width:0%')
+  const expBlockStyle = ref('left:-28%')
+  let expTimer = 0
 
   const filtered = computed<MemberRow[]>(() => {
     const kw = keyword.value.trim().toLowerCase()
@@ -303,6 +348,7 @@
         m.wage = jNum(o, 'wage')
         m.isDefault = jBool(o, 'isDefault')
         m.avatarUrl = avatar == '' ? '' : fullUrl(avatar)
+        m.missingText = jStrArr(o, 'missing').join('\n')
         list.push(m)
       }
       members.value = list
@@ -438,6 +484,7 @@
       m.wage = src.wage
       m.isDefault = src.isDefault
       m.avatarUrl = src.avatarUrl
+      m.missingText = src.missingText
       m.checked = false
       list.push(m)
     }
@@ -475,6 +522,7 @@
       m.wage = src.wage
       m.isDefault = src.isDefault
       m.avatarUrl = src.avatarUrl
+      m.missingText = src.missingText
       m.checked = i == idx ? !src.checked : src.checked
       list.push(m)
     }
@@ -494,6 +542,7 @@
       m.wage = src.wage
       m.isDefault = src.isDefault
       m.avatarUrl = src.avatarUrl
+      m.missingText = src.missingText
       m.checked = on
       list.push(m)
     }
@@ -529,36 +578,108 @@
     }
     exporting.value = true
     exportVisible.value = false
+    startExportUi()
     // 按勾选的成员ID导出，后端按 project_id 再做一次隔离校验
     let url = serverBase() + '/admin/member_export.php?format=' + fmt + '&ids=' + ids.join(',')
     if (projectId.value > 0) {
       url += '&project_id=' + projectId.value.toString()
     }
-    uni.downloadFile({
+    const task = uni.downloadFile({
       url: url,
       success: (res) => {
+        stopExportUi()
         if (res.statusCode != 200) {
           exporting.value = false
           showToast('下载失败，请确认已登录')
           return
         }
         const ext = fmt == 'word' ? 'docx' : (fmt == 'excel' ? 'xlsx' : 'pdf')
-        uni.openDocument({
-          filePath: res.tempFilePath,
-          fileType: ext,
-          showMenu: true,
-          success: () => {
-            exporting.value = false
-          },
-          fail: () => {
-            exporting.value = false
-            showToast('已下载，但未找到可打开该文件的应用')
-          }
-        })
+        openNamedFile(res.tempFilePath, ext, exportFileName(ext))
       },
       fail: () => {
+        stopExportUi()
         exporting.value = false
         showToast('下载失败，请检查网络')
+      }
+    })
+    task.onProgressUpdate((res) => {
+      setExportProgress(res.progress)
+    })
+  }
+
+  /* 导出进度：先生成（不定量来回滚动）→ 下载中（真实百分比） */
+  function startExportUi() {
+    expShow.value = true
+    expStage.value = 'gen'
+    expPercent.value = 0
+    expFillStyle.value = 'width:0%'
+    let pos = -28
+    expBlockStyle.value = 'left:' + pos.toString() + '%'
+    if (expTimer != 0) {
+      clearInterval(expTimer)
+    }
+    expTimer = setInterval(() => {
+      pos = pos + 6
+      if (pos > 100) {
+        pos = -28
+      }
+      expBlockStyle.value = 'left:' + pos.toString() + '%'
+    }, 120)
+  }
+
+  function setExportProgress(p: number) {
+    if (expTimer != 0) {
+      clearInterval(expTimer)
+      expTimer = 0
+    }
+    expStage.value = 'down'
+    expPercent.value = p
+    expFillStyle.value = 'width:' + p.toString() + '%'
+  }
+
+  function stopExportUi() {
+    expShow.value = false
+    if (expTimer != 0) {
+      clearInterval(expTimer)
+      expTimer = 0
+    }
+  }
+
+  /* 命名规则与网页端一致：人员资料_20261215.xlsx，一眼看出是什么、哪天的 */
+  function exportFileName(ext: string): string {
+    return '人员资料_' + todayStr().split('-').join('') + '.' + ext
+  }
+
+  /* 下载得到的是接口临时文件（英文接口名），先复制成中文文件名再打开 */
+  function openNamedFile(tempFilePath: string, fileType: string, fileName: string) {
+    const dest = uni.env.USER_DATA_PATH + '/' + fileName
+    uni.getFileSystemManager().copyFile({
+      srcPath: tempFilePath,
+      destPath: dest,
+      success: (res) => {
+        openDocFile(dest, fileType, tempFilePath)
+      },
+      fail: (err) => {
+        openDocFile(tempFilePath, fileType, '')
+      }
+    })
+  }
+
+  function openDocFile(path: string, fileType: string, fallback: string) {
+    uni.openDocument({
+      filePath: path,
+      fileType: fileType,
+      showMenu: true,
+      success: () => {
+        exporting.value = false
+      },
+      fail: () => {
+        if (fallback != '') {
+          openDocFile(fallback, fileType, '')
+          return
+        }
+        exporting.value = false
+        showToast('已下载，但未找到可打开该文件的应用')
       }
     })
   }
@@ -645,6 +766,33 @@
     uni.navigateTo({
       url: '/pages/member-edit/member-edit'
     })
+  }
+
+  /* 资料不完整：点感叹号查看缺哪些字段，可直接跳去补全 */
+  function showMissing(m: MemberRow) {
+    warnName.value = m.name
+    warnMemberId.value = m.id
+    if (m.missingText == '') {
+      warnFields.value = []
+    } else {
+      warnFields.value = m.missingText.split('\n')
+    }
+    warnVisible.value = true
+  }
+
+  function closeWarn() {
+    warnVisible.value = false
+  }
+
+  function editFromWarn() {
+    warnVisible.value = false
+    const id = warnMemberId.value
+    for (let i = 0; i < members.value.length; i++) {
+      if (members.value[i].id == id) {
+        openMember(members.value[i])
+        return
+      }
+    }
   }
 
   function addMember() {
@@ -760,6 +908,136 @@
     background-color: #eaf1ff;
     padding: 3rpx 10rpx;
     border-radius: 6rpx;
+  }
+
+  .warn-badge {
+    margin-left: 10rpx;
+    width: 32rpx;
+    height: 32rpx;
+    flex-shrink: 0;
+    border-radius: 16rpx;
+    border-width: 1rpx;
+    border-style: solid;
+    border-color: #e8bf6a;
+    background-color: #fdf0d5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .warn-badge-text {
+    font-size: 22rpx;
+    color: #b8760f;
+    font-weight: 700;
+    line-height: 22rpx;
+  }
+
+  .warn-body {
+    padding: 10rpx 32rpx 32rpx 32rpx;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .warn-tip {
+    font-size: 25rpx;
+    color: #8a8a90;
+    line-height: 1.6;
+  }
+
+  .warn-item {
+    margin-top: 16rpx;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .warn-dot {
+    width: 10rpx;
+    height: 10rpx;
+    border-radius: 5rpx;
+    background-color: #e8bf6a;
+    margin-right: 14rpx;
+  }
+
+  .warn-item-text {
+    font-size: 28rpx;
+    color: #222226;
+  }
+
+  .warn-edit-btn {
+    margin-top: 30rpx;
+    height: 88rpx;
+    border-radius: 14rpx;
+    background-color: #2f6be6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .warn-edit-text {
+    font-size: 29rpx;
+    color: #ffffff;
+    font-weight: 500;
+  }
+
+  .exp-mask {
+    position: fixed;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 999;
+  }
+
+  .exp-box {
+    width: 480rpx;
+    padding: 36rpx 32rpx 30rpx 32rpx;
+    border-radius: 20rpx;
+    background-color: #ffffff;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .exp-title {
+    font-size: 30rpx;
+    color: #222226;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .exp-track {
+    position: relative;
+    margin-top: 26rpx;
+    height: 14rpx;
+    border-radius: 7rpx;
+    background-color: #eef0f4;
+    overflow: hidden;
+  }
+
+  .exp-fill {
+    height: 14rpx;
+    border-radius: 7rpx;
+    background-color: #2f6be6;
+  }
+
+  .exp-block {
+    position: absolute;
+    top: 0;
+    width: 28%;
+    height: 14rpx;
+    border-radius: 7rpx;
+    background-color: #2f6be6;
+  }
+
+  .exp-tip {
+    margin-top: 18rpx;
+    font-size: 23rpx;
+    color: #9a9aa0;
+    text-align: center;
   }
 
   .member-sub {

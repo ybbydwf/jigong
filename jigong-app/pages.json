@@ -110,6 +110,12 @@
       }
     },
     {
+      "path": "pages/archive/archive",
+      "style": {
+        "navigationBarTitleText": "归档人员"
+      }
+    },
+    {
       "path": "pages/payment/payment",
       "style": {
         "navigationBarTitleText": "付款"

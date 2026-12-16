@@ -5,6 +5,7 @@
   var ID = window.MEMBER_ID || 0;
   var current = null;
   var photos = { bank_card_photo: '', id_card_front: '', id_card_back: '' };
+  var ratings = { finance: 0, skill: 0, reliable: 0 };
   var docKey = '';
   var previewTarget = null;
 
@@ -88,17 +89,49 @@
       renderPhoto('bank_card_photo');
       renderPhoto('id_card_front');
       renderPhoto('id_card_back');
+      ratings.finance = Number(current.starFinance) || 0;
+      ratings.skill = Number(current.starSkill) || 0;
+      ratings.reliable = Number(current.starReliable) || 0;
+      renderRatings();
       if (current.avatar) {
         $('avatarImg').src = current.avatar;
         $('avatarImg').style.display = '';
         $('avatarBox').classList.add('has-photo');
         $('avatarChar').style.display = 'none';
       }
-      if (!current.isDefault) {
-        $('deleteWrap').style.display = '';
+      if (current.archived) {
+        $('btnArchive').style.display = 'none';
+        $('btnJoin').style.display = '';
+      } else if (!current.isDefault) {
+        $('btnArchive').style.display = '';
       }
     });
   }
+
+  /* 综合评分：金融 / 技术 / 可靠，各 5 星；再点当前星数清零 */
+  function renderRatings() {
+    ['finance', 'skill', 'reliable'].forEach(function (key) {
+      var row = document.querySelector('.rate-row[data-rate="' + key + '"]');
+      if (!row) { return; }
+      var value = Number(ratings[key]) || 0;
+      row.querySelectorAll('.rate-star').forEach(function (btn) {
+        btn.classList.toggle('on', Number(btn.getAttribute('data-star')) <= value);
+      });
+      var out = row.querySelector('.rate-val');
+      if (out) { out.textContent = value ? value + ' 星' : '未评分'; }
+    });
+  }
+
+  document.querySelectorAll('.rate-row').forEach(function (row) {
+    var key = row.getAttribute('data-rate');
+    row.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.rate-star') : null;
+      if (!btn) { return; }
+      var n = Number(btn.getAttribute('data-star')) || 0;
+      ratings[key] = ratings[key] === n ? 0 : n;
+      renderRatings();
+    });
+  });
 
   /* 银行卡 / 身份证照片 */
   function renderPhoto(key) {
@@ -251,7 +284,10 @@
       bank_code: $('bankCode').value.trim(),
       bank_card_photo: photos.bank_card_photo,
       id_card_front: photos.id_card_front,
-      id_card_back: photos.id_card_back
+      id_card_back: photos.id_card_back,
+      star_finance: ratings.finance,
+      star_skill: ratings.skill,
+      star_reliable: ratings.reliable
     };
     if (ID) { data.id = ID; }
     // 新增成员时带上所属项目；修改成员归属不变，无需提交
@@ -284,17 +320,50 @@
   $('btnSave').addEventListener('click', save);
   window.onFieldEnterLast = save;
 
-  $('btnDelete').addEventListener('click', function () {
-    confirmDialog('删除后该成员不再出现在记工列表，确定删除吗？', { danger: true, okText: '删除' }).then(function (ok) {
+  /* 归档：不再属于本项目，但历史记工与付款全部保留，可在「基础管理 → 归档人员」找回 */
+  $('btnArchive').addEventListener('click', function () {
+    var unpaid = current && typeof current.unpaid === 'number' ? current.unpaid : 0;
+    var msg = '归档后该成员不再出现在本项目的名单与记工中，历史记工和付款都会保留，可在「基础管理 → 归档人员」里找回或加入其他项目。';
+    if (unpaid > 0.005) {
+      msg += ' 该成员目前还有未付工资 ' + unpaid.toFixed(2) + ' 元，归档后仍需付款。';
+    }
+    confirmDialog(msg, { danger: true, okText: '归档' }).then(function (ok) {
       if (!ok) { return; }
-      apiPost('admin/member_api.php?action=delete', { id: ID }).then(function (res) {
+      apiPost('admin/member_api.php?action=archive', { id: ID }).then(function (res) {
         if (res.code === 0) {
-          toast('已删除');
+          toast('已归档');
           setTimeout(backToMembers, 400);
         } else {
-          toast(res.msg || '删除失败');
+          toast(res.msg || '归档失败');
         }
       });
+    });
+  });
+  /* 归档成员：在详细页里选择要加入的项目，加入后回到该项目成员列表 */
+  $('btnJoin').addEventListener('click', function () {
+    apiGet('admin/project_api.php?action=list').then(function (res) {
+      var list = (res.code === 0 && res.data) ? res.data : [];
+      $('joinProject').innerHTML = list.filter(function (p) {
+        return Number(p.status) !== 0;
+      }).map(function (p) {
+        return '<option value="' + p.id + '">' + escapeHtml(p.name) + '</option>';
+      }).join('') || '<option value="">暂无项目</option>';
+      openSheet('sheetJoin');
+    });
+  });
+
+  $('btnJoinOk').addEventListener('click', function () {
+    var raw = $('joinProject').value;
+    if (raw === '' || raw === null || typeof raw === 'undefined') {
+      toast('请先到项目管理创建项目');
+      return;
+    }
+    var pid = Number(raw);
+    closeSheet('sheetJoin');
+    apiPost('admin/member_api.php?action=restore', { key: 'm:' + ID, project_id: pid }).then(function (res) {
+      if (res.code !== 0) { toast(res.msg || '操作失败'); return; }
+      toast('已加入该项目');
+      setTimeout(function () { location.href = 'members.php?project_id=' + pid; }, 500);
     });
   });
 })();

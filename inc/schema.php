@@ -182,6 +182,10 @@ function ensure_schema()
             'bank_card_photo' => 'VARCHAR(255) NULL',
             'id_card_front' => 'VARCHAR(255) NULL',
             'id_card_back' => 'VARCHAR(255) NULL',
+            // 综合评分：金融 / 技术 / 可靠，各 0-5 星
+            'star_finance' => 'TINYINT NOT NULL DEFAULT 0',
+            'star_skill' => 'TINYINT NOT NULL DEFAULT 0',
+            'star_reliable' => 'TINYINT NOT NULL DEFAULT 0',
         );
         foreach ($memberCols as $col => $def) {
             if (!column_exists('members', $col)) {

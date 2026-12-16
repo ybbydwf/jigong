@@ -18,6 +18,10 @@ page_head(array('title' => '成员管理', 'back' => 'auto', 'backUrl' => 'index
     <span class="ms-label">待确认人员</span>
     <span class="ms-value"><b data-count="pending">0</b><span>人</span></span>
   </div>
+  <div class="member-stat abnormal js-stat-abnormal" role="button" tabindex="0" title="只看资料不完整的人员">
+    <span class="ms-label">异常数据<em class="ms-hint">资料不完整</em></span>
+    <span class="ms-value"><b data-count="abnormal">0</b><span>人</span></span>
+  </div>
 </div>
 
 <div class="member-stats" id="pendingStats" style="display:none">
@@ -28,6 +32,10 @@ page_head(array('title' => '成员管理', 'back' => 'auto', 'backUrl' => 'index
   <div class="member-stat pending">
     <span class="ms-label">待确认人员</span>
     <span class="ms-value"><b data-count="pending">0</b><span>人</span></span>
+  </div>
+  <div class="member-stat abnormal js-stat-abnormal" role="button" tabindex="0" title="只看资料不完整的人员">
+    <span class="ms-label">异常数据<em class="ms-hint">资料不完整</em></span>
+    <span class="ms-value"><b data-count="abnormal">0</b><span>人</span></span>
   </div>
 </div>
 
@@ -48,17 +56,39 @@ page_head(array('title' => '成员管理', 'back' => 'auto', 'backUrl' => 'index
 <div id="applyList"></div>
 <div class="empty" id="memberEmpty" style="display:none">还没有成员</div>
 
+<div class="arc-batchbar arc-batchbar-fab" id="batchBar" style="display:none">
+  <span class="arc-batch-count" id="batchCount">已选 0 人</span>
+  <button class="btn btn-plain btn-sm" type="button" id="btnBatchAll">全选</button>
+  <button class="btn btn-plain btn-sm" type="button" id="btnBatchCancel">取消</button>
+  <button class="btn btn-danger btn-sm" type="button" id="btnBatchArchiveOk">批量归档</button>
+</div>
+
 <div class="member-fab" id="memberFab">
   <div class="fab-menu">
     <div class="member-actions">
-      <a class="btn btn-primary" href="member_edit.php" id="btnAddMember"><span class="fab-mini">+</span>添加成员</a>
+      <button class="btn btn-primary" type="button" id="btnAddMember"><span class="fab-mini">+</span>添加成员</button>
       <button class="btn btn-plain" type="button" id="btnExport"><span class="fab-mini">↓</span>导出资料</button>
       <button class="btn btn-plain" type="button" id="btnInvite"><span class="fab-mini">↗</span>生成填写链接</button>
+      <button class="btn btn-plain" type="button" id="btnBatchArchive"><span class="fab-mini">⊘</span>批量归档</button>
     </div>
   </div>
   <button class="fab-main" type="button" id="fabToggle" aria-label="展开成员操作" aria-expanded="false" title="成员操作">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
   </button>
+</div>
+
+<!-- 添加成员：手动新增 / 从归档人员添加 -->
+<div class="mask bottom" id="sheetAddMode">
+  <div class="sheet">
+    <div class="sheet-head">添加成员
+      <button class="sheet-cancel" type="button" data-close="sheetAddMode">取消</button>
+    </div>
+    <div class="add-mode">
+      <button class="btn btn-primary btn-block" type="button" id="btnAddManual">手动添加新成员</button>
+      <button class="btn btn-plain btn-block" type="button" id="btnAddArchive">从归档人员添加</button>
+      <p class="sheet-tip">归档人员是以前在本项目或其他项目做过、后来归档的工友，选中后资料会带到本项目。</p>
+    </div>
+  </div>
 </div>
 
 <!-- 导出：选择成员与格式 -->
@@ -111,4 +141,4 @@ page_head(array('title' => '成员管理', 'back' => 'auto', 'backUrl' => 'index
 </div>
 <script>window.MEMBER_INIT_PROJECT = <?php echo $initProjectId; ?>;</script>
 <?php
-page_end(array('js' => array('members.js?v=15')));
+page_end(array('js' => array('members.js?v=19')));

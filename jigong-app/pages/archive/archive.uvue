@@ -1,0 +1,595 @@
+<template>
+  <view class="page">
+    <view class="toolbar">
+      <view class="search">
+        <input class="search-input" v-model="keyword" type="text" placeholder="姓名 / 手机号 / 工种"
+          placeholder-class="search-ph" confirm-type="search" />
+      </view>
+      <view class="batch-toggle" :class="selMode ? 'batch-toggle-on' : ''" @tap="toggleSelMode">
+        <text class="batch-toggle-text" :class="selMode ? 'batch-toggle-text-on' : ''">{{ selMode ? '退出批量' : '批量删除' }}</text>
+      </view>
+    </view>
+
+    <text class="tip">归档人员就是当前不在任何项目里的人。加入某个项目后会自动从这里的移出；等那个项目再把他归档，才会重新出现在这里。</text>
+
+    <scroll-view class="scroll" :scroll-y="true">
+      <view class="content">
+        <view class="arc-grid" v-if="filtered.length > 0">
+          <view class="arc-card" :class="m.checked ? 'arc-card-sel' : ''" v-for="(m, idx) in filtered" :key="m.key"
+            @tap="onCardTap(m)">
+            <view class="arc-avatar">
+              <text class="arc-avatar-text">{{ m.name == '' ? '归' : m.name.substring(0, 1) }}</text>
+            </view>
+            <view class="arc-info">
+              <view class="arc-name-line">
+                <text class="arc-name">{{ m.name }}</text>
+                <view class="arc-tick" :class="m.checked ? 'arc-tick-on' : ''" v-if="selMode">
+                  <text v-if="m.checked" class="arc-tick-mark">✓</text>
+                </view>
+              </view>
+              <text class="arc-sub">{{ m.phone == '' ? '未填手机号' : m.phone }}</text>
+              <text class="arc-sub">{{ m.jobType == '' ? '未设工种' : m.jobType }}</text>
+              <text class="arc-sub" v-if="m.age > 0">{{ m.age.toString() }}岁</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="card" v-else>
+          <view class="empty-box">
+            <text class="empty-text">{{ keyword.trim() != '' ? '没有找到匹配的归档人员' : '暂无归档人员' }}</text>
+          </view>
+        </view>
+
+        <view class="bottom-space"></view>
+      </view>
+    </scroll-view>
+
+    <view v-if="selMode" class="batch-bar">
+      <text class="batch-count">已选 {{ checkedCount() }} 人</text>
+      <view class="batch-btn" @tap="toggleSelectAll">
+        <text class="batch-btn-text">{{ allChecked() ? '取消全选' : '全选' }}</text>
+      </view>
+      <view class="batch-btn" @tap="toggleSelMode">
+        <text class="batch-btn-text">取消</text>
+      </view>
+      <view class="batch-btn batch-btn-danger" @tap="askPurge">
+        <text class="batch-btn-text batch-btn-text-white">彻底删除</text>
+      </view>
+    </view>
+
+    <view v-if="confirmVisible" class="mask center-mask" @tap="closeConfirm">
+      <view class="dialog" @tap.stop="noop">
+        <text class="dialog-title">彻底删除</text>
+        <text class="dialog-msg">{{ confirmMsg }}</text>
+        <view class="dialog-actions">
+          <view class="dlg-btn dlg-btn-first" @tap="closeConfirm">
+            <text class="dlg-btn-text">取消</text>
+          </view>
+          <view class="dlg-btn dlg-btn-danger" @tap="doPurge">
+            <text class="dlg-btn-text dlg-btn-text-white">彻底删除</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="toastVisible" class="toast">
+      <text class="toast-text">{{ toastText }}</text>
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  import { ref, computed } from 'vue'
+  import { onShow } from '@dcloudio/uni-app'
+  import { apiGet, apiPost, jNum, jStr, jArr, checkAuth } from '@/utils/api.uts'
+
+  class ArcRow {
+    key: string = ''
+    id: number = 0
+    name: string = ''
+    phone: string = ''
+    jobType: string = ''
+    age: number = 0
+    checked: boolean = false
+  }
+
+  const people = ref<ArcRow[]>([])
+  const keyword = ref('')
+  const selMode = ref(false)
+  const confirmVisible = ref(false)
+  const confirmMsg = ref('')
+  const toastVisible = ref(false)
+  const toastText = ref('')
+
+  const filtered = computed<ArcRow[]>(() => {
+    const kw = keyword.value.trim().toLowerCase()
+    const list: ArcRow[] = []
+    for (let i = 0; i < people.value.length; i++) {
+      const m = people.value[i]
+      if (kw != '' && m.name.toLowerCase().indexOf(kw) < 0 && m.phone.indexOf(kw) < 0 &&
+        m.jobType.toLowerCase().indexOf(kw) < 0) {
+        continue
+      }
+      list.push(m)
+    }
+    return list
+  })
+
+  function showToast(msg: string) {
+    toastText.value = msg
+    toastVisible.value = true
+    setTimeout(() => {
+      toastVisible.value = false
+    }, 2200)
+  }
+
+  function noop() {
+  }
+
+  function copyRow(src: ArcRow, checked: boolean): ArcRow {
+    const m = new ArcRow()
+    m.key = src.key
+    m.id = src.id
+    m.name = src.name
+    m.phone = src.phone
+    m.jobType = src.jobType
+    m.age = src.age
+    m.checked = checked
+    return m
+  }
+
+  function loadList() {
+    apiGet('/admin/member_api.php?action=archived_list', null, (body) => {
+      if (!checkAuth(body)) {
+        return
+      }
+      if (jNum(body, 'code') != 0) {
+        showToast(jStr(body, 'msg'))
+        return
+      }
+      const arr = jArr(body, 'data')
+      const list: ArcRow[] = []
+      for (let i = 0; i < arr.length; i++) {
+        const o = arr[i]
+        const m = new ArcRow()
+        m.key = jStr(o, 'key')
+        m.id = jNum(o, 'id')
+        m.name = jStr(o, 'name')
+        m.phone = jStr(o, 'phone')
+        m.jobType = jStr(o, 'jobType')
+        m.age = jNum(o, 'age')
+        list.push(m)
+      }
+      people.value = list
+    }, (msg) => {
+      showToast(msg)
+    })
+  }
+
+  onShow(() => {
+    loadList()
+  })
+
+  function clearChecks() {
+    const list: ArcRow[] = []
+    for (let i = 0; i < people.value.length; i++) {
+      list.push(copyRow(people.value[i], false))
+    }
+    people.value = list
+  }
+
+  function toggleSelMode() {
+    selMode.value = !selMode.value
+    confirmVisible.value = false
+    clearChecks()
+  }
+
+  function onCardTap(m: ArcRow) {
+    if (selMode.value) {
+      const keys: string[] = [m.key]
+      setChecks(keys, !m.checked)
+      return
+    }
+    uni.setStorageSync('member_edit_id', m.id)
+    uni.setStorageSync('member_edit_project_id', 0)
+    uni.navigateTo({
+      url: '/pages/member-edit/member-edit'
+    })
+  }
+
+  function setChecks(keys: string[], on: boolean) {
+    const list: ArcRow[] = []
+    for (let i = 0; i < people.value.length; i++) {
+      const src = people.value[i]
+      let hit = false
+      for (let j = 0; j < keys.length; j++) {
+        if (keys[j] == src.key) {
+          hit = true
+          break
+        }
+      }
+      list.push(copyRow(src, hit ? on : src.checked))
+    }
+    people.value = list
+  }
+
+  function checkedCount(): number {
+    let n = 0
+    for (let i = 0; i < people.value.length; i++) {
+      if (people.value[i].checked) {
+        n++
+      }
+    }
+    return n
+  }
+
+  function allChecked(): boolean {
+    const vis = filtered.value
+    if (vis.length == 0) {
+      return false
+    }
+    for (let i = 0; i < vis.length; i++) {
+      if (!vis[i].checked) {
+        return false
+      }
+    }
+    return true
+  }
+
+  /* 全选只作用于当前搜索结果，叠加搜索时不会选中未显示的人 */
+  function toggleSelectAll() {
+    const next = !allChecked()
+    const keys: string[] = []
+    const vis = filtered.value
+    for (let i = 0; i < vis.length; i++) {
+      keys.push(vis[i].key)
+    }
+    setChecks(keys, next)
+  }
+
+  function selectedKeys(): string[] {
+    const keys: string[] = []
+    for (let i = 0; i < people.value.length; i++) {
+      if (people.value[i].checked) {
+        keys.push(people.value[i].key)
+      }
+    }
+    return keys
+  }
+
+  function askPurge() {
+    const keys = selectedKeys()
+    if (keys.length == 0) {
+      showToast('请先选择要删除的人员')
+      return
+    }
+    confirmMsg.value = '彻底删除所选 ' + keys.length.toString() +
+      ' 位归档人员？此操作不可恢复，删除后这些人历史记工与付款里的姓名将无法显示。'
+    confirmVisible.value = true
+  }
+
+  function closeConfirm() {
+    confirmVisible.value = false
+  }
+
+  function doPurge() {
+    const keys = selectedKeys()
+    if (keys.length == 0) {
+      confirmVisible.value = false
+      showToast('请先选择要删除的人员')
+      return
+    }
+    confirmVisible.value = false
+    const params: UTSJSONObject = { keys: keys }
+    apiPost('/admin/member_api.php?action=purge', params, (body) => {
+      if (!checkAuth(body)) {
+        return
+      }
+      if (jNum(body, 'code') != 0) {
+        showToast(jStr(body, 'msg'))
+        return
+      }
+      selMode.value = false
+      showToast(jStr(body, 'msg'))
+      loadList()
+    }, (msg) => {
+      showToast(msg)
+    })
+  }
+</script>
+
+<style>
+  .page {
+    flex: 1;
+    background-color: #f5f5f7;
+  }
+
+  .toolbar {
+    padding: 16rpx 24rpx 8rpx 24rpx;
+    background-color: #ffffff;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .search {
+    flex: 1;
+    height: 72rpx;
+    border-radius: 36rpx;
+    background-color: #f4f5f7;
+    padding: 0 24rpx;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .search-input {
+    flex: 1;
+    height: 72rpx;
+    font-size: 26rpx;
+    color: #222226;
+  }
+
+  .search-ph {
+    color: #b9b9bf;
+    font-size: 26rpx;
+  }
+
+  .batch-toggle {
+    margin-left: 16rpx;
+    padding: 0 22rpx;
+    height: 64rpx;
+    border-radius: 32rpx;
+    border-width: 1rpx;
+    border-style: solid;
+    border-color: #dcdce2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .batch-toggle-on {
+    border-color: #e8474b;
+    background-color: #fdf3f3;
+  }
+
+  .batch-toggle-text {
+    font-size: 25rpx;
+    color: #55565c;
+  }
+
+  .batch-toggle-text-on {
+    color: #e8474b;
+  }
+
+  .tip {
+    padding: 14rpx 24rpx 4rpx 24rpx;
+    background-color: #ffffff;
+    font-size: 22rpx;
+    color: #9a9aa0;
+    line-height: 1.6;
+  }
+
+  .scroll {
+    flex: 1;
+  }
+
+  .content {
+    padding: 20rpx 24rpx 0 24rpx;
+  }
+
+  .arc-grid {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .arc-card {
+    width: 48.5%;
+    margin-bottom: 18rpx;
+    padding: 22rpx 20rpx;
+    background-color: #ffffff;
+    border-radius: 18rpx;
+    border-width: 1rpx;
+    border-style: solid;
+    border-color: #eceef2;
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+  }
+
+  .arc-card-sel {
+    border-color: #e8474b;
+    background-color: #fdf3f3;
+  }
+
+  .arc-avatar {
+    width: 68rpx;
+    height: 68rpx;
+    border-radius: 34rpx;
+    background-color: #eaf1ff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .arc-avatar-text {
+    font-size: 28rpx;
+    color: #2f6be6;
+    font-weight: 600;
+  }
+
+  .arc-info {
+    flex: 1;
+    margin-left: 16rpx;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .arc-name-line {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .arc-name {
+    font-size: 28rpx;
+    color: #222226;
+    font-weight: 600;
+  }
+
+  .arc-tick {
+    margin-left: 10rpx;
+    width: 32rpx;
+    height: 32rpx;
+    border-radius: 16rpx;
+    border-width: 2rpx;
+    border-style: solid;
+    border-color: #c9c9d0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .arc-tick-on {
+    border-color: #e8474b;
+    background-color: #e8474b;
+  }
+
+  .arc-tick-mark {
+    font-size: 20rpx;
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .arc-sub {
+    margin-top: 6rpx;
+    font-size: 22rpx;
+    color: #9a9aa0;
+  }
+
+  .card {
+    background-color: #ffffff;
+    border-radius: 20rpx;
+    overflow: hidden;
+  }
+
+  .bottom-space {
+    height: 180rpx;
+  }
+
+  .batch-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 18rpx 24rpx 26rpx 24rpx;
+    background-color: #ffffff;
+    border-top-width: 1rpx;
+    border-top-style: solid;
+    border-top-color: #eceef2;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    z-index: 88;
+  }
+
+  .batch-count {
+    flex: 1;
+    font-size: 25rpx;
+    color: #6b6b73;
+  }
+
+  .batch-btn {
+    margin-left: 14rpx;
+    padding: 14rpx 24rpx;
+    border-radius: 12rpx;
+    background-color: #f2f3f5;
+  }
+
+  .batch-btn-text {
+    font-size: 25rpx;
+    color: #4a4a52;
+  }
+
+  .batch-btn-danger {
+    background-color: #e8474b;
+  }
+
+  .batch-btn-text-white {
+    color: #ffffff;
+  }
+
+  .mask {
+    position: fixed;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0, 0, 0, 0.4);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 99;
+  }
+
+  .dialog {
+    width: 560rpx;
+    background-color: #ffffff;
+    border-radius: 20rpx;
+    padding: 40rpx 32rpx 24rpx 32rpx;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dialog-title {
+    font-size: 31rpx;
+    color: #222226;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .dialog-msg {
+    margin-top: 18rpx;
+    font-size: 26rpx;
+    color: #6b6b73;
+    text-align: center;
+    line-height: 1.6;
+  }
+
+  .dialog-actions {
+    margin-top: 32rpx;
+    display: flex;
+    flex-direction: row;
+  }
+
+  .dlg-btn {
+    flex: 1;
+    height: 84rpx;
+    border-radius: 14rpx;
+    background-color: #f2f3f5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 16rpx;
+  }
+
+  .dlg-btn-first {
+    margin-left: 0;
+  }
+
+  .dlg-btn-danger {
+    background-color: #e8474b;
+  }
+
+  .dlg-btn-text {
+    font-size: 28rpx;
+    color: #4a4a52;
+  }
+
+  .dlg-btn-text-white {
+    color: #ffffff;
+  }
+</style>

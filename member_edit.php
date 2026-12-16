@@ -80,16 +80,67 @@ page_head(array('title' => $id ? '修改成员' : '添加成员', 'back' => 'aut
         </div>
       </div>
     </div>
+
+    <div class="card rate-card">
+      <div class="doc-title">综合评分</div>
+      <div class="doc-hint">金融、技术、可靠各 5 颗星。点星星打分，再点当前星数可清零。</div>
+      <div class="rate-rows">
+        <div class="rate-row" data-rate="finance">
+          <span class="rate-label">金融</span>
+          <span class="rate-stars">
+            <button type="button" class="rate-star" data-star="1">★</button>
+            <button type="button" class="rate-star" data-star="2">★</button>
+            <button type="button" class="rate-star" data-star="3">★</button>
+            <button type="button" class="rate-star" data-star="4">★</button>
+            <button type="button" class="rate-star" data-star="5">★</button>
+          </span>
+          <span class="rate-val">未评分</span>
+        </div>
+        <div class="rate-row" data-rate="skill">
+          <span class="rate-label">技术</span>
+          <span class="rate-stars">
+            <button type="button" class="rate-star" data-star="1">★</button>
+            <button type="button" class="rate-star" data-star="2">★</button>
+            <button type="button" class="rate-star" data-star="3">★</button>
+            <button type="button" class="rate-star" data-star="4">★</button>
+            <button type="button" class="rate-star" data-star="5">★</button>
+          </span>
+          <span class="rate-val">未评分</span>
+        </div>
+        <div class="rate-row" data-rate="reliable">
+          <span class="rate-label">可靠</span>
+          <span class="rate-stars">
+            <button type="button" class="rate-star" data-star="1">★</button>
+            <button type="button" class="rate-star" data-star="2">★</button>
+            <button type="button" class="rate-star" data-star="3">★</button>
+            <button type="button" class="rate-star" data-star="4">★</button>
+            <button type="button" class="rate-star" data-star="5">★</button>
+          </span>
+          <span class="rate-val">未评分</span>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 <input type="file" id="docFile" accept="image/*" hidden>
 
 <div class="bottom-btn">
   <button class="btn btn-primary" type="button" id="btnSave">保存成员资料</button>
+  <button class="btn btn-plain btn-archive" type="button" id="btnArchive" style="display:none">归档该成员</button>
+  <button class="btn btn-primary btn-archive" type="button" id="btnJoin" style="display:none">加入项目</button>
 </div>
 
-<div id="deleteWrap" style="display:none;margin:14px 16px 90px">
-  <button class="btn btn-danger btn-block" type="button" id="btnDelete">删除该成员</button>
+<!-- 归档成员：选择要加入的项目 -->
+<div class="mask bottom" id="sheetJoin">
+  <div class="sheet">
+    <div class="sheet-head">选择要加入的项目
+      <button class="sheet-cancel" type="button" data-close="sheetJoin">取消</button>
+    </div>
+    <div class="arc-pick">
+      <select class="js-field" id="joinProject"></select>
+      <button class="btn btn-primary" type="button" id="btnJoinOk">加入</button>
+    </div>
+  </div>
 </div>
 
 <!-- 点击照片放大预览；更换照片请在弹窗内点击「更改照片」 -->
@@ -108,4 +159,4 @@ page_head(array('title' => $id ? '修改成员' : '添加成员', 'back' => 'aut
 
 <script>window.MEMBER_ID = <?php echo $id; ?>; window.MEMBER_PROJECT = <?php echo $projectId; ?>;</script>
 <?php
-page_end(array('js' => array('member_edit.js?v=10')));
+page_end(array('js' => array('member_edit.js?v=13')));

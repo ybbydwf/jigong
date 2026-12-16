@@ -108,7 +108,7 @@ if ($action === 'payment_tree') {
     $ownerUids = array();
     foreach ($scopes as $s) { $ownerUids[(int)$s['uid']] = true; }
     foreach (array_keys($ownerUids) as $mu) {
-        $stmt = $pdo->prepare('SELECT id, name, phone, is_default FROM members WHERE user_id = :uid AND status = 1');
+        $stmt = $pdo->prepare('SELECT id, name, phone, is_default FROM members WHERE user_id = :uid AND status IN (1, 2)');
         $stmt->execute(array(':uid' => $mu));
         foreach ($stmt->fetchAll() as $m) {
             $members[(int)$m['id']] = array('name' => $m['name'], 'phone' => (string)$m['phone'], 'is_default' => (int)$m['is_default']);

@@ -55,7 +55,7 @@ function page_head($opt = array())
 <meta name="theme-color" content="#111827">
 <title><?php echo h($title); ?> · <?php echo h(SITE_NAME); ?></title>
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/pages.css?v=55">
+<link rel="stylesheet" href="css/pages.css?v=64">
 <?php foreach ($css as $c): ?>
 <link rel="stylesheet" href="css/<?php echo h($c); ?>">
 <?php endforeach; ?>
@@ -86,6 +86,7 @@ function page_head($opt = array())
       <p class="side-caption">基础管理</p>
       <?php echo side_item('project', '项目管理', 'project.php', 'folder', $active); ?>
       <?php echo side_item('members', '成员管理', 'members.php', 'users', $active); ?>
+      <?php echo side_item('archive', '归档人员', 'archive.php', 'users', $active); ?>
       <?php echo side_item('wage', '工资管理', 'wage.php', 'coin', $active); ?>
       <?php echo side_item('share', '共享管理', 'share.php', 'link', $active); ?>
 

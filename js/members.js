@@ -10,6 +10,38 @@
   var currentApplyId = 0;
   var projects = [];
   var projectId = 0; // 0 = 所有项目（历史视图）；>0 = 该项目及其通用成员
+  var abnormalOn = false; // 是否只看资料不完整的人员
+  var batchMode = false;  // 批量归档模式
+  var batchPicked = {};
+
+  /* 当前列表可见成员（叠加异常筛选与搜索） */
+  function visibleMembers() {
+    var k = keyword.toLowerCase();
+    return members.filter(function (m) {
+      if (abnormalOn && !(m.missing || []).length) { return false; }
+      if (!k) { return true; }
+      return (m.name || '').toLowerCase().indexOf(k) !== -1 ||
+        (m.phone || '').indexOf(k) !== -1 ||
+        (m.jobType || '').toLowerCase().indexOf(k) !== -1;
+    });
+  }
+
+  function batchPickCount() {
+    var n = 0;
+    for (var k in batchPicked) {
+      if (batchPicked[k]) { n++; }
+    }
+    return n;
+  }
+
+  function syncBatchBar() {
+    $('batchBar').style.display = batchMode ? '' : 'none';
+    if (!batchMode) { return; }
+    $('batchCount').textContent = '已选 ' + batchPickCount() + ' 人';
+    var list = visibleMembers().filter(function (m) { return !m.isDefault; });
+    var all = list.length > 0 && list.every(function (m) { return !!batchPicked[m.id]; });
+    $('btnBatchAll').textContent = all ? '取消全选' : '全选';
+  }
 
   function updateCounts() {
     document.querySelectorAll('[data-count="members"]').forEach(function (el) {
@@ -18,7 +50,42 @@
     document.querySelectorAll('[data-count="pending"]').forEach(function (el) {
       el.textContent = String(applications.length);
     });
+    var abnormalCount = members.filter(function (m) { return (m.missing || []).length > 0; }).length;
+    document.querySelectorAll('[data-count="abnormal"]').forEach(function (el) {
+      el.textContent = String(abnormalCount);
+    });
   }
+
+  /* 异常数据卡片：点一次只看资料不完整的人员，再点恢复全部 */
+  function setAbnormal(on) {
+    abnormalOn = on;
+    document.querySelectorAll('.js-stat-abnormal').forEach(function (el) {
+      el.classList.toggle('on', on);
+    });
+  }
+
+  function syncTabs() {
+    Array.prototype.forEach.call($('memberTabs').querySelectorAll('.seg-tab'), function (c) {
+      c.classList.toggle('active', c.getAttribute('data-tab') === tab);
+    });
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.js-stat-abnormal'), function (card) {
+    card.addEventListener('click', function () {
+      setAbnormal(!abnormalOn);
+      if (tab !== 'list') {
+        tab = 'list';
+        syncTabs();
+      }
+      render();
+    });
+    card.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        card.click();
+      }
+    });
+  });
 
   function render() {
     var pendingView = tab === 'pending';
@@ -27,25 +94,25 @@
     if (tab === 'pending') {
       $('memberList').innerHTML = '';
       $('memberEmpty').style.display = 'none';
+      $('batchBar').style.display = 'none';
       renderApply();
       return;
     }
     $('applyList').innerHTML = '';
-    var list = members.filter(function (m) {
-      if (!keyword) { return true; }
-      var k = keyword.toLowerCase();
-      return (m.name || '').toLowerCase().indexOf(k) !== -1 ||
-        (m.phone || '').indexOf(k) !== -1 ||
-        (m.jobType || '').toLowerCase().indexOf(k) !== -1;
-    });
+    var list = visibleMembers();
     if (!list.length) {
       $('memberList').innerHTML = '';
       $('memberEmpty').style.display = '';
-      $('memberEmpty').textContent = keyword ? '没有找到匹配的成员' : '还没有成员';
+      $('memberEmpty').textContent = keyword ? '没有找到匹配的成员' : (abnormalOn ? '没有资料不完整的成员' : '还没有成员');
+      syncBatchBar();
       return;
     }
     $('memberEmpty').style.display = 'none';
     $('memberList').innerHTML = list.map(function (m, i) {
+      var on = !!batchPicked[m.id];
+      var tick = (batchMode && !m.isDefault)
+        ? '<span class="arc-tick' + (on ? ' on' : '') + '">' + (on ? '✓' : '') + '</span>'
+        : '';
       var avatar = m.avatar
         ? '<img src="' + escapeHtml(m.avatar) + '" alt="">'
         : escapeHtml((m.name || '记').slice(0, 1));
@@ -71,13 +138,21 @@
       var age = Number(m.age) || 0;
       var ageCls = ageLevel(age);
       var ageHtml = age ? '<span class="m-age">' + age + '岁</span>' : '';
-      return '<div class="member-cell' + (ageCls ? ' ' + ageCls : '') + '">' +
+      // 综合评分徽章：三项合计，悬停看各维度星数
+      var starTotal = Number(m.starTotal) || 0;
+      var starHtml = starTotal
+        ? '<span class="m-stars" title="' + escapeHtml('金融 ' + (Number(m.starFinance) || 0) + ' 星 · 技术 ' +
+          (Number(m.starSkill) || 0) + ' 星 · 可靠 ' + (Number(m.starReliable) || 0) + ' 星') + '">★ ' + starTotal + '/15</span>'
+        : '';
+      return '<div class="member-cell' + (ageCls ? ' ' + ageCls : '') + (on ? ' sel' : '') + '" data-id="' + m.id + '">' +
+        tick +
         '<span class="cell-avatar' + avColor + '">' + avatar + '</span>' +
-        '<span class="m-info">' + nameHtml + phoneHtml + '<span class="m-job-tag">' + jobText + '</span>' + ageHtml + '</span>' +
+        '<span class="m-info">' + nameHtml + phoneHtml + '<span class="m-job-tag">' + jobText + '</span>' + ageHtml + starHtml + '</span>' +
         '<span class="m-wage">' + wageHtml + '</span>' +
         '<a class="chev-link" href="member_edit.php?id=' + m.id + '&project_id=' + projectId + '" aria-label="修改"><i class="chev"></i></a>' +
       '</div>';
     }).join('');
+    syncBatchBar();
   }
 
   var avatarColors = ['av-blue', 'av-green', 'av-orange', 'av-purple', 'av-red', 'av-teal'];
@@ -191,9 +266,74 @@
     return projectId > 0 ? '&project_id=' + projectId : '';
   }
 
-  function syncProjectLinks() {
-    $('btnAddMember').href = 'member_edit.php?project_id=' + projectId;
-  }
+  /* ---------- 添加成员：先选手动新增还是从归档人员添加 ---------- */
+  $('btnAddMember').addEventListener('click', function () {
+    openSheet('sheetAddMode');
+  });
+
+  $('btnAddManual').addEventListener('click', function () {
+    location.href = 'member_edit.php?project_id=' + projectId;
+  });
+
+  $('btnAddArchive').addEventListener('click', function () {
+    location.href = 'archive.php?pick=1&project_id=' + projectId;
+  });
+
+  /* ---------- 批量归档：勾选后一次性移出本项目 ---------- */
+  $('btnBatchArchive').addEventListener('click', function () {
+    batchMode = true;
+    batchPicked = {};
+    if (tab !== 'list') {
+      tab = 'list';
+      syncTabs();
+    }
+    render();
+  });
+
+  $('memberList').addEventListener('click', function (e) {
+    if (!batchMode) { return; }
+    var cell = e.target.closest('[data-id]');
+    e.preventDefault();
+    e.stopPropagation();
+    if (!cell) { return; }
+    var id = Number(cell.getAttribute('data-id'));
+    var m = members.filter(function (x) { return Number(x.id) === id; })[0];
+    if (!m || m.isDefault) { return; }
+    batchPicked[id] = !batchPicked[id];
+    render();
+  }, true);
+
+  $('btnBatchAll').addEventListener('click', function () {
+    var list = visibleMembers().filter(function (m) { return !m.isDefault; });
+    var all = list.length > 0 && list.every(function (m) { return !!batchPicked[m.id]; });
+    list.forEach(function (m) { batchPicked[m.id] = !all; });
+    render();
+  });
+
+  $('btnBatchCancel').addEventListener('click', function () {
+    batchMode = false;
+    batchPicked = {};
+    render();
+  });
+
+  $('btnBatchArchiveOk').addEventListener('click', function () {
+    var ids = [];
+    for (var k in batchPicked) {
+      if (batchPicked[k]) { ids.push(Number(k)); }
+    }
+    if (!ids.length) { toast('请先选择要归档的成员'); return; }
+    confirmDialog('归档所选 ' + ids.length + ' 位成员？归档后他们不再出现在本项目名单，历史记工与付款都会保留，可在「基础管理 → 归档人员」找回。', { danger: true, okText: '归档' }).then(function (ok) {
+      if (!ok) { return; }
+      apiPost('admin/member_api.php?action=archive_batch', { ids: ids }).then(function (res) {
+        if (res.code !== 0) { toast(res.msg || '归档失败'); return; }
+        toast(res.msg || '已归档');
+        batchMode = false;
+        batchPicked = {};
+        loadMembers();
+        loadApply();
+      });
+    });
+  });
 
   function renderProjectSelect() {
     var opts = '<option value="0">所有项目</option>';
@@ -214,7 +354,6 @@
 
   $('memberProject').addEventListener('change', function () {
     projectId = Number(this.value) || 0;
-    syncProjectLinks();
     loadMembers();
     loadApply();
   });
@@ -234,7 +373,6 @@
   loadProjects(function () {
     projectId = projects.some(function (p) { return Number(p.id) === initPid; }) ? initPid : 0;
     $('memberProject').value = String(projectId);
-    syncProjectLinks();
     loadMembers();
     loadApply();
   });

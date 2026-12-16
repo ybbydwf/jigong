@@ -2,7 +2,7 @@
 	"name": "记工",
 	"appid": "__UNI__EE4A11F",
 	"description": "一套针对工地记工、考勤和工资场景结算的完整应用程序",
-	"versionName": "1.0.1.4",
+	"versionName": "1.0.1.5",
 	"versionCode": "1",
 	"transformPx": false,
 	"vueVersion": "3",
@@ -36,16 +36,16 @@
 				"armeabi-v7a"
 			],
 			"icons": {
-				"hdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/tp/logo.png",
-				"xhdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/tp/logo.png",
-				"xxhdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/tp/logo.png",
-				"xxxhdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/tp/logo.png"
+				"hdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/logo.png",
+				"xhdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/logo.png",
+				"xxhdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/logo.png",
+				"xxxhdpi": "D:/phpstudy_pro/WWW/192.168.1.118/images/logo.png"
 			},
 			"splashScreens": {
 				"default": {
-					"xhdpi": "C:/Users/ybbyd/Desktop/01/豆包 (1).png",
-					"xxhdpi": "C:/Users/ybbyd/Desktop/01/豆包 (1).png",
-					"xxxhdpi": "C:/Users/ybbyd/Desktop/01/豆包 (1).png"
+					"xhdpi": "",
+					"xxhdpi": "",
+					"xxxhdpi": ""
 				}
 			},
 			"modules": {

@@ -425,7 +425,8 @@
         m.jobType = jStr(o, 'jobType')
         m.wage = jNum(o, 'wage')
         m.isDefault = jBool(o, 'isDefault')
-        m.avatarUrl = avatar == '' ? '' : fullUrl(avatar)
+        // 未上传头像时统一使用默认 emoji 头像
+        m.avatarUrl = fullUrl(avatar == '' ? 'images/avatar_emoji.png' : avatar)
         m.missingText = jStrArr(o, 'missing').join('\n')
         m.starTotal = jNum(o, 'starTotal')
         list.push(m)

@@ -4,8 +4,7 @@
       <view class="content">
         <view class="profile-card">
           <view class="avatar" @tap="tapAvatar">
-            <image v-if="avatarPath != ''" class="avatar-img" :src="imgSrc(avatarPath)" mode="aspectFill"></image>
-            <text v-else class="avatar-char">{{ avatarChar }}</text>
+            <image class="avatar-img" :src="avatarSrc()" mode="aspectFill"></image>
           </view>
           <view class="profile-info">
             <text class="profile-name">{{ userName == '' ? '记工用户' : userName }}</text>
@@ -152,7 +151,6 @@
 
   const userName = ref('')
   const userPhone = ref('')
-  const avatarChar = ref('记')
   const avatarPath = ref('')
   const pieStart = ref('')
   const pieInput = ref('')
@@ -181,16 +179,9 @@
   function noop() {
   }
 
-  function syncAvatar() {
-    if (userName.value != '') {
-      avatarChar.value = userName.value.substring(0, 1)
-    } else {
-      avatarChar.value = '记'
-    }
-  }
-
-  function imgSrc(path: string): string {
-    return fullUrl(path)
+  /* 未上传头像时统一展示默认 emoji 头像 */
+  function avatarSrc(): string {
+    return avatarPath.value != '' ? fullUrl(avatarPath.value) : fullUrl('images/avatar_emoji.png')
   }
 
   function uploadAvatar(filePath: string) {
@@ -256,7 +247,6 @@
         uni.setStorageSync('user_name', name)
         uni.setStorageSync('user_phone', phone)
         uni.setStorageSync('user_avatar', avatarPath.value)
-        syncAvatar()
       }
     }, (msg) => {
     })
@@ -275,7 +265,6 @@
     userName.value = getStr('user_name', '')
     userPhone.value = getStr('user_phone', '')
     avatarPath.value = getStr('user_avatar', '')
-    syncAvatar()
     loadPieStart()
     loadMe()
   })
@@ -448,12 +437,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-  }
-
-  .avatar-char {
-    font-size: 44rpx;
-    color: #2f6be6;
-    font-weight: 600;
   }
 
   .avatar-img {

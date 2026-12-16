@@ -8,6 +8,19 @@ function h($str)
     return htmlspecialchars((string)$str, ENT_QUOTES, 'UTF-8');
 }
 
+/** 默认头像：未上传头像时统一展示该图（仅用于展示，不写入数据库） */
+function default_avatar()
+{
+    return 'images/avatar_emoji.png';
+}
+
+/** 头像地址：有则用上传的，空则用默认头像 */
+function avatar_src($path)
+{
+    $path = trim((string)$path);
+    return $path !== '' ? $path : default_avatar();
+}
+
 function json_out($code, $msg = '', $data = null)
 {
     header('Content-Type: application/json; charset=utf-8');

@@ -239,7 +239,7 @@
     box.innerHTML = list.map(function (m) {
       var on = !!state.selected[m.id];
       return '<button class="member' + (on ? ' selected' : '') + '" type="button" data-id="' + m.id + '">' +
-        '<span class="m-avatar">' + (m.avatar ? '<img src="' + escapeHtml(m.avatar) + '" alt="">' : escapeHtml(m.name.slice(0, 1))) + '</span>' +
+        '<span class="m-avatar"><img src="' + escapeHtml(m.avatar || 'images/avatar_emoji.png') + '" alt=""></span>' +
         '<span class="m-badge">' + (on ? '✓' : '') + '</span>' +
         '<span class="m-name">' + escapeHtml(m.name) + '</span>' +
         '</button>';

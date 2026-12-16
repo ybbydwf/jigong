@@ -6,7 +6,7 @@ page_head(array('title' => '我的', 'page' => 'mine', 'nav' => true, 'navActive
 ?>
 <div class="mine-head">
   <div class="mine-avatar" id="mineAvatar">
-    <?php if (!empty($user['avatar'])): ?><img src="<?php echo h($user['avatar']); ?>" alt=""><?php else: ?><?php echo h(mb_substr($user['username'], 0, 1)); ?><?php endif; ?>
+    <img src="<?php echo h(avatar_src(isset($user['avatar']) ? $user['avatar'] : '')); ?>" alt="">
   </div>
   <input type="file" id="avatarFile" accept="image/*" hidden>
   <div>

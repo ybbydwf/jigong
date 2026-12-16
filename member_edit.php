@@ -20,8 +20,8 @@ page_head(array('title' => $id ? '修改成员' : '添加成员', 'back' => 'aut
         <span class="field-label">头像</span>
         <div class="avatar-edit">
           <div class="avatar-box" id="avatarBox">
-            <img src="" alt="" id="avatarImg" style="display:none">
-            <span id="avatarChar">记</span>
+            <img src="<?php echo h(default_avatar()); ?>" alt="" id="avatarImg">
+            <span id="avatarChar" style="display:none">记</span>
           </div>
           <div class="avatar-tip" id="avatarTip">点击头像查看大图</div>
         </div>
@@ -159,4 +159,4 @@ page_head(array('title' => $id ? '修改成员' : '添加成员', 'back' => 'aut
 
 <script>window.MEMBER_ID = <?php echo $id; ?>; window.MEMBER_PROJECT = <?php echo $projectId; ?>;</script>
 <?php
-page_end(array('js' => array('member_edit.js?v=13')));
+page_end(array('js' => array('member_edit.js?v=14')));

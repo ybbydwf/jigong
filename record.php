@@ -219,4 +219,4 @@ page_head(array('title' => '记一笔', 'back' => 'index.php', 'page' => 'record
 
 <script>window.RECORD_DATA = <?php echo json_encode($data, JSON_UNESCAPED_UNICODE); ?>;</script>
 <?php
-page_end(array('js' => array('record.js?v=7')));
+page_end(array('js' => array('record.js?v=8')));

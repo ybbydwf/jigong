@@ -285,7 +285,7 @@ if ($action === 'archived_list') {
     $stmt->execute(array(':uid' => $uid));
     foreach ($stmt->fetchAll() as $r) { $active[member_person_key($r)] = true; }
 
-    $stmt = $pdo->prepare('SELECT id, name, phone, id_card, job_type FROM members
+    $stmt = $pdo->prepare('SELECT id, name, phone, id_card, job_type, avatar FROM members
                            WHERE user_id = :uid AND status = 2 ORDER BY id DESC');
     $stmt->execute(array(':uid' => $uid));
     $groups = array();
@@ -295,7 +295,7 @@ if ($action === 'archived_list') {
         $groups[$key] = array(
             'key' => $key, 'id' => (int)$m['id'], 'name' => (string)$m['name'],
             'phone' => trim((string)$m['phone']), 'jobType' => (string)$m['job_type'],
-            'age' => id_card_age($m['id_card']),
+            'age' => id_card_age($m['id_card']), 'avatar' => (string)$m['avatar'],
         );
     }
     json_out(0, 'ok', array_values($groups));

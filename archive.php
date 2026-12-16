@@ -32,4 +32,4 @@ page_head(array('title' => '归档人员', 'back' => 'auto', 'backUrl' => 'membe
 
 <script>window.ARC_PICK = <?php echo $pickMode ? 1 : 0; ?>; window.ARC_PROJECT = <?php echo $initProjectId; ?>;</script>
 <?php
-page_end(array('js' => array('archive.js?v=6')));
+page_end(array('js' => array('archive.js?v=7')));

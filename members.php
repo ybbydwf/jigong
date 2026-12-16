@@ -141,4 +141,4 @@ page_head(array('title' => '成员管理', 'back' => 'auto', 'backUrl' => 'index
 </div>
 <script>window.MEMBER_INIT_PROJECT = <?php echo $initProjectId; ?>;</script>
 <?php
-page_end(array('js' => array('members.js?v=19')));
+page_end(array('js' => array('members.js?v=20')));

@@ -8,6 +8,7 @@
   var ratings = { finance: 0, skill: 0, reliable: 0 };
   var docKey = '';
   var previewTarget = null;
+  var hasAvatar = false;
 
   /* 由身份证号实时推算年龄：不入库，仅用于表单提示 */
   function ageFromIdCard(value) {
@@ -98,6 +99,10 @@
         $('avatarImg').style.display = '';
         $('avatarBox').classList.add('has-photo');
         $('avatarChar').style.display = 'none';
+        hasAvatar = true;
+      } else {
+        // 没头像：展示默认 emoji 头像，点击仍可直接上传替换
+        hasAvatar = false;
       }
       if (current.archived) {
         $('btnArchive').style.display = 'none';
@@ -194,6 +199,11 @@
   function bindPreview(host, img, title, target) {
     if (!host || !img) { return; }
     host.addEventListener('click', function () {
+      // 头像还是默认图：直接选图上传，避免先放大默认头像
+      if (target && target.type === 'avatar' && !hasAvatar) {
+        startChange(target);
+        return;
+      }
       var src = img.getAttribute('src');
       if (!src || img.style.display === 'none') {
         // 空照片框没有大图可看，直接选择图片上传
@@ -263,6 +273,7 @@
       $('avatarImg').style.display = '';
       $('avatarBox').classList.add('has-photo');
       $('avatarChar').style.display = 'none';
+      hasAvatar = true;
       toast('头像已更新');
     }).catch(function () { toast('网络异常'); });
   });

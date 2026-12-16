@@ -9,7 +9,6 @@
   var pickProject = window.ARC_PROJECT || 0;
   var selectMode = false;
   var picked = {};
-  var avatarColors = ['av-blue', 'av-green', 'av-orange', 'av-purple', 'av-red', 'av-teal'];
 
   function pickedCount() {
     var n = 0;
@@ -62,7 +61,7 @@
       }
       return '<div class="arc-card' + (on ? ' sel' : '') + '" data-card="' + i + '">' +
         '<div class="arc-head">' +
-          '<span class="cell-avatar ' + avatarColors[i % avatarColors.length] + '">' + escapeHtml((m.name || '归').slice(0, 1)) + '</span>' +
+          '<span class="cell-avatar"><img src="' + escapeHtml(m.avatar || 'images/avatar_emoji.png') + '" alt=""></span>' +
           '<span class="m-info">' +
             '<span class="m-name">' + escapeHtml(m.name) + tick + '</span>' +
             '<span class="arc-sub">' + (phone ? escapeHtml(phone) : '未填手机号') + '</span>' +

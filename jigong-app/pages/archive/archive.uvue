@@ -18,7 +18,7 @@
           <view class="arc-card" :class="m.checked ? 'arc-card-sel' : ''" v-for="(m, idx) in filtered" :key="m.key"
             @tap="onCardTap(m)">
             <view class="arc-avatar">
-              <text class="arc-avatar-text">{{ m.name == '' ? '归' : m.name.substring(0, 1) }}</text>
+              <image class="arc-avatar-img" :src="m.avatarUrl" mode="aspectFill"></image>
             </view>
             <view class="arc-info">
               <view class="arc-name-line">
@@ -81,7 +81,7 @@
 <script setup lang="uts">
   import { ref, computed } from 'vue'
   import { onShow } from '@dcloudio/uni-app'
-  import { apiGet, apiPost, jNum, jStr, jArr, checkAuth } from '@/utils/api.uts'
+  import { apiGet, apiPost, jNum, jStr, jArr, checkAuth, fullUrl } from '@/utils/api.uts'
 
   class ArcRow {
     key: string = ''
@@ -90,6 +90,7 @@
     phone: string = ''
     jobType: string = ''
     age: number = 0
+    avatarUrl: string = ''
     checked: boolean = false
   }
 
@@ -134,6 +135,7 @@
     m.phone = src.phone
     m.jobType = src.jobType
     m.age = src.age
+    m.avatarUrl = src.avatarUrl
     m.checked = checked
     return m
   }
@@ -158,6 +160,9 @@
         m.phone = jStr(o, 'phone')
         m.jobType = jStr(o, 'jobType')
         m.age = jNum(o, 'age')
+        // 未上传头像时统一使用默认 emoji 头像
+        const avatar = jStr(o, 'avatar')
+        m.avatarUrl = fullUrl(avatar == '' ? 'images/avatar_emoji.png' : avatar)
         list.push(m)
       }
       people.value = list
@@ -412,12 +417,12 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: hidden;
   }
 
-  .arc-avatar-text {
-    font-size: 28rpx;
-    color: #2f6be6;
-    font-weight: 600;
+  .arc-avatar-img {
+    width: 68rpx;
+    height: 68rpx;
   }
 
   .arc-info {

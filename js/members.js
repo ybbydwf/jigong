@@ -113,10 +113,9 @@
       var tick = (batchMode && !m.isDefault)
         ? '<span class="arc-tick' + (on ? ' on' : '') + '">' + (on ? '✓' : '') + '</span>'
         : '';
-      var avatar = m.avatar
-        ? '<img src="' + escapeHtml(m.avatar) + '" alt="">'
-        : escapeHtml((m.name || '记').slice(0, 1));
-      var avColor = m.avatar ? '' : ' ' + avatarColors[i % avatarColors.length];
+      // 未上传头像时统一展示默认 emoji 头像（仅展示，不写入数据库）
+      var avatar = '<img src="' + escapeHtml(m.avatar || 'images/avatar_emoji.png') + '" alt="">';
+      var avColor = '';
       var jobText = m.jobType ? escapeHtml(m.jobType) : '未设工种';
       var hasWage = Number(m.wage) > 0;
       var wageHtml = hasWage

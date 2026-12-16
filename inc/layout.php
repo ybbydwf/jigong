@@ -113,13 +113,7 @@ function page_head($opt = array())
         <?php if ($right !== ''): ?><div class="top-actions"><?php echo $right; ?></div><?php endif; ?>
         <?php if ($user): ?>
         <a class="user-chip" href="mine.php" title="个人中心">
-          <span class="user-avatar"><?php
-            if (!empty($user['avatar'])) {
-                echo '<img src="' . h($user['avatar']) . '" alt="">';
-            } else {
-                echo h(mb_substr($user['username'], 0, 1));
-            }
-          ?></span>
+          <span class="user-avatar"><img src="<?php echo h(avatar_src(isset($user['avatar']) ? $user['avatar'] : '')); ?>" alt=""></span>
           <span class="user-name"><?php echo h($user['username']); ?></span>
         </a>
         <?php else: ?>

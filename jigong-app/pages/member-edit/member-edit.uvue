@@ -4,8 +4,7 @@
       <view class="content">
         <view class="avatar-block">
           <view class="avatar-box" @tap="tapAvatar">
-            <image class="avatar-img" v-if="avatarPath != ''" :src="imgSrc(avatarPath)" mode="aspectFill"></image>
-            <text class="avatar-char" v-else>{{ avatarChar }}</text>
+            <image class="avatar-img" :src="avatarSrc()" mode="aspectFill"></image>
           </view>
           <text class="avatar-tip">{{ memberId > 0 ? '点击更换头像' : '保存后可设置头像' }}</text>
         </view>
@@ -203,7 +202,6 @@
   const bankName = ref('')
   const bankCode = ref('')
   const avatarPath = ref('')
-  const avatarChar = ref('记')
   const photoBank = ref('')
   const photoFront = ref('')
   const photoBack = ref('')
@@ -234,6 +232,11 @@
 
   function imgSrc(path: string): string {
     return fullUrl(path)
+  }
+
+  /* 未上传头像时统一展示默认 emoji 头像 */
+  function avatarSrc(): string {
+    return avatarPath.value != '' ? fullUrl(avatarPath.value) : fullUrl('images/avatar_emoji.png')
   }
 
   function numText(n: number): string {
@@ -380,9 +383,6 @@
       archived.value = jBool(o, 'archived')
       unpaid.value = jNum(o, 'unpaid')
       initRates(jNum(o, 'starFinance'), jNum(o, 'starSkill'), jNum(o, 'starReliable'))
-      if (name.value != '') {
-        avatarChar.value = name.value.substring(0, 1)
-      }
       syncJobIndex()
     }, (msg) => {
       showToast(msg)
@@ -835,12 +835,6 @@
   .avatar-img {
     width: 150rpx;
     height: 150rpx;
-  }
-
-  .avatar-char {
-    font-size: 56rpx;
-    color: #2f6be6;
-    font-weight: 600;
   }
 
   .avatar-tip {

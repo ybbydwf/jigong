@@ -58,22 +58,35 @@ function money_text($n)
     return number_format((float)$n, 1, '.', '');
 }
 
-/** 查找可用的 PDF 中文字体（Windows / Linux / 项目自带） */
+/**
+ * 查找可用的 PDF 中文字体
+ * 优先使用项目自带字体（assets/fonts），其次按当前操作系统取系统字体。
+ * 只探测当前系统可能存在的路径，且用 @ 抑制警告：
+ * 服务器开启 open_basedir 时，探测白名单外的路径会输出 Warning，
+ * 混入导出响应会导致 PDF / Excel 文件损坏。
+ */
 function pdf_font_path()
 {
     $candidates = array(
+        // 项目自带字体：不受 open_basedir 限制，部署最稳定
+        __DIR__ . '/../assets/fonts/WenQuanYiZenHei.ttf',
         __DIR__ . '/../assets/fonts/simhei.ttf',
         __DIR__ . '/../assets/fonts/msyh.ttf',
-        'C:\\Windows\\Fonts\\simhei.ttf',
-        'C:\\Windows\\Fonts\\simkai.ttf',
-        'C:\\Windows\\Fonts\\simfang.ttf',
-        '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
-        '/usr/share/fonts/truetype/arphic/uming.ttf',
-        '/usr/share/fonts/truetype/arphic/ukai.ttf',
-        '/usr/share/fonts/truetype/wqy/wqy-microhei.ttf',
     );
+
+    if (DIRECTORY_SEPARATOR === '\\') {
+        $candidates[] = 'C:\\Windows\\Fonts\\simhei.ttf';
+        $candidates[] = 'C:\\Windows\\Fonts\\simkai.ttf';
+        $candidates[] = 'C:\\Windows\\Fonts\\simfang.ttf';
+    } else {
+        $candidates[] = '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf';
+        $candidates[] = '/usr/share/fonts/truetype/arphic/uming.ttf';
+        $candidates[] = '/usr/share/fonts/truetype/arphic/ukai.ttf';
+        $candidates[] = '/usr/share/fonts/truetype/wqy/wqy-microhei.ttf';
+    }
+
     foreach ($candidates as $f) {
-        if (is_file($f) && filesize($f) > 1024) {
+        if (@is_file($f) && @filesize($f) > 1024) {
             return $f;
         }
     }

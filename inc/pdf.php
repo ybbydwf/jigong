@@ -260,7 +260,9 @@ class SimplePdfCjk
      */
     private function registerImage($path)
     {
-        if (!is_file($path)) { return ''; }
+        // @ 抑制：open_basedir 限制下探测白名单外路径会输出 Warning，
+        // 混入 PDF 二进制流会导致文件损坏
+        if (!@is_file($path)) { return ''; }
         $info = @getimagesize($path);
         if (!$info) { return ''; }
         $type = $info[2];
@@ -584,11 +586,11 @@ class SimplePdfCjk
             $objects[$contentObjIds[$i]] = '<< /Length ' . strlen($gz) . ' /Filter /FlateDecode >>' . "\nstream\n" . $gz . "\nendstream";
         }
 
-        $objects[$fontId] = '<< /Type /Font /Subtype /Type0 /BaseFont /SimHei /Encoding /Identity-H /DescendantFonts [' . $cidFontId . ' 0 R] >>';
-        $objects[$cidFontId] = '<< /Type /Font /Subtype /CIDFontType2 /BaseFont /SimHei '
+        $objects[$fontId] = '<< /Type /Font /Subtype /Type0 /BaseFont /' . $this->pdfFontName() . ' /Encoding /Identity-H /DescendantFonts [' . $cidFontId . ' 0 R] >>';
+        $objects[$cidFontId] = '<< /Type /Font /Subtype /CIDFontType2 /BaseFont /' . $this->pdfFontName() . ' '
             . '/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> '
             . '/FontDescriptor ' . $descriptorId . ' 0 R /DW 1000 /CIDToGIDMap /Identity >>';
-        $objects[$descriptorId] = '<< /Type /FontDescriptor /FontName /SimHei /Flags 4 '
+        $objects[$descriptorId] = '<< /Type /FontDescriptor /FontName /' . $this->pdfFontName() . ' /Flags 4 '
             . '/FontBBox [0 ' . $this->descent . ' ' . $this->unitsPerEm . ' ' . $this->ascent . '] '
             . '/ItalicAngle 0 /Ascent ' . $this->ascent . ' /Descent ' . $this->descent . ' /CapHeight 700 /StemV 80 '
             . '/FontFile2 ' . $fontFileId . ' 0 R >>';
@@ -743,10 +745,23 @@ class SimplePdfCjk
         return array($w, $h, $out);
     }
 
+    /**
+     * PDF 内部使用的字体名。取字体文件名（去扩展名），
+     * 避免写死 /SimHei 导致换字体后阅读器按错误名字查找系统字体。
+     * 只保留 PDF 允许的字符，不合规时回退到 F1。
+     */
+    private function pdfFontName()
+    {
+        $name = pathinfo($this->fontPath, PATHINFO_FILENAME);
+        $name = preg_replace('/[^A-Za-z0-9+\-_]/', '', (string)$name);
+        return $name !== '' ? $name : 'F1';
+    }
+
     private function compressedFont()
     {
-        $cache = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'jg_simhei_' . md5($this->fontPath . filemtime($this->fontPath)) . '.bin';
-        if (is_file($cache)) {
+        $cache = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'jg_simhei_' . md5($this->fontPath . @filemtime($this->fontPath)) . '.bin';
+        // @ 抑制：缓存目录若在 open_basedir 白名单外，探测会输出 Warning 并损坏导出的 PDF
+        if (@is_file($cache)) {
             $data = @file_get_contents($cache);
             if ($data !== false && strlen($data) > 1000) { return $data; }
         }

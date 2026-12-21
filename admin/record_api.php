@@ -539,6 +539,10 @@ if ($action === 'day_detail') {
                            WHERE ' . $recScope . ' AND r.work_date = :d2 ORDER BY e.id ASC');
     $stmt->execute(array(':d2' => $date));
     $expenses = $stmt->fetchAll();
+    foreach ($expenses as &$ex) {
+        $ex['amount'] = (float)$ex['amount'];
+    }
+    unset($ex);
 
     $stmt = $pdo->prepare('SELECT pay.id, pay.amount, pay.remark, pay.item_name, pay.pay_method,
                                   m.name AS member_name, p.name AS project_name

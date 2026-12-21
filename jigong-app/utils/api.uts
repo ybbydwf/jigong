@@ -71,13 +71,61 @@ export function getNum(key: string, def: number): number {
   return def
 }
 
+// 安全字符串转数字（UTS 兼容，不依赖任何标准库）
+export function s2d(s: string): number {
+  if (s.length == 0) {
+    return 0.0
+  }
+  let neg = false
+  let i = 0
+  if (s.charAt(0) == '-') {
+    neg = true
+    i = 1
+  }
+  let whole = 0.0
+  let frac = 0.0
+  let fracScale = 1.0
+  let dot = false
+  for (; i < s.length; i++) {
+    const c = s.charAt(i)
+    if (c == '.') {
+      if (dot) {
+        return 0.0
+      }
+      dot = true
+      continue
+    }
+    const cc = c.charCodeAt(0)!
+    if (cc >= 48 && cc <= 57) {
+      const digit = cc - 48
+      if (!dot) {
+        whole = whole * 10.0 + digit
+      } else {
+        frac = frac + digit / fracScale
+        fracScale *= 10.0
+      }
+    } else {
+      return 0.0
+    }
+  }
+  const result = whole + frac
+  return neg ? -result : result
+}
+
 /** UTSJSONObject 安全取值 */
 export function jNum(o: UTSJSONObject, key: string): number {
   const v = o.get(key)
   if (v == null) {
     return 0
   }
-  return v as number
+  // 服务端部分字段可能以字符串返回（如未做 float 转换的金额），需按类型安全转换，避免 toFixed 等调用崩溃
+  if (typeof v == 'number') {
+    return v as number
+  }
+  if (typeof v == 'string') {
+    return s2d(v as string)
+  }
+  return 0
 }
 
 export function jStr(o: UTSJSONObject, key: string): string {
@@ -148,47 +196,6 @@ export function monthStr(): string {
   const m = d.getMonth() + 1
   const mm = m < 10 ? '0' + m.toString() : m.toString()
   return d.getFullYear().toString() + '-' + mm
-}
-
-// 安全字符串转数字（UTS 兼容，不依赖任何标准库）
-export function s2d(s: string): number {
-  if (s.length == 0) {
-    return 0.0
-  }
-  let neg = false
-  let i = 0
-  if (s.charAt(0) == '-') {
-    neg = true
-    i = 1
-  }
-  let whole = 0.0
-  let frac = 0.0
-  let fracScale = 1.0
-  let dot = false
-  for (; i < s.length; i++) {
-    const c = s.charAt(i)
-    if (c == '.') {
-      if (dot) {
-        return 0.0
-      }
-      dot = true
-      continue
-    }
-    const cc = c.charCodeAt(0)!
-    if (cc >= 48 && cc <= 57) {
-      const digit = cc - 48
-      if (!dot) {
-        whole = whole * 10.0 + digit
-      } else {
-        frac = frac + digit / fracScale
-        fracScale *= 10.0
-      }
-    } else {
-      return 0.0
-    }
-  }
-  const result = whole + frac
-  return neg ? -result : result
 }
 
 export function clearLogin(): void {

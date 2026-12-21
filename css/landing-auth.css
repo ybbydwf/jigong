@@ -1,0 +1,227 @@
+/* ============================================================
+   记工 · 落地页登录 / 注册独立弹窗
+   磨砂玻璃 + 边框嵌入式浮动标签
+   样式变量沿用 index.html 内联 :root
+   ============================================================ */
+
+.auth-modal{
+  position:fixed;inset:0;z-index:200;
+  display:flex;align-items:center;justify-content:center;
+  padding:20px;
+  background:
+    radial-gradient(60% 50% at 22% 18%,rgba(47,107,230,.22),transparent 70%),
+    radial-gradient(50% 45% at 82% 82%,rgba(232,144,44,.12),transparent 70%),
+    rgba(8,13,24,.68);
+  backdrop-filter:blur(16px) saturate(150%);
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .28s var(--ease),visibility .28s ease;
+}
+.auth-modal.is-open{opacity:1;visibility:visible;pointer-events:auto}
+
+.auth-dialog{
+  position:relative;
+  width:100%;max-width:428px;
+  max-height:calc(100vh - 40px);
+  overflow-y:auto;overflow-x:hidden;
+  padding:26px 28px 22px;
+  border-radius:24px;
+  background:rgba(247,249,255,.97);
+  border:1px solid rgba(255,255,255,.82);
+  backdrop-filter:blur(32px) saturate(180%);
+  -webkit-backdrop-filter:blur(32px) saturate(180%);
+  box-shadow:
+    0 42px 90px -30px rgba(6,12,26,.55),
+    0 0 0 1px rgba(47,107,230,.06),
+    inset 0 1px 0 rgba(255,255,255,.95);
+  transform:translateY(18px) scale(.965);
+  transition:transform .38s var(--ease);
+  scrollbar-width:thin;
+  scrollbar-color:rgba(16,24,40,.18) transparent;
+}
+.auth-dialog::before{
+  content:"";position:absolute;top:-80px;right:-60px;
+  width:230px;height:230px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,rgba(47,107,230,.15),rgba(143,178,247,.05) 55%,transparent 72%);
+}
+.auth-dialog::after{
+  content:"";position:absolute;left:32px;right:32px;top:0;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.95),transparent);
+}
+.auth-modal.is-open .auth-dialog{transform:none}
+
+.auth-close{
+  position:absolute;right:18px;top:18px;z-index:2;
+  width:34px;height:34px;border-radius:11px;
+  display:grid;place-items:center;
+  color:var(--text-3);
+  background:rgba(255,255,255,.65);
+  border:1px solid rgba(16,24,40,.06);
+  transition:background-color .2s ease,color .2s ease,transform .2s var(--ease);
+}
+.auth-close svg{width:16px;height:16px}
+.auth-close:hover{background:#fff;color:var(--text);transform:rotate(90deg)}
+
+.auth-brand{display:flex;align-items:center;gap:11px;position:relative}
+.auth-brand .brand__mark{
+  box-shadow:0 9px 20px -8px rgba(47,107,230,.6),inset 0 1px 0 rgba(255,255,255,.3);
+}
+.auth-brand .brand__name{color:var(--ink);font-size:17px}
+.auth-brand .brand__sub{color:var(--text-3);letter-spacing:.04em}
+
+.auth-heading{margin-top:20px;position:relative}
+.auth-heading h3{font-size:23px;font-weight:800;letter-spacing:-.025em;color:var(--ink)}
+.auth-sub{margin-top:5px;font-size:13px;color:var(--text-3)}
+
+/* ---------- 边框缺口式浮动标签（标签全透明，边框由伪元素绘制并挖空） ---------- */
+.auth-field{position:relative;display:block;margin-top:14px;--label-w:0px}
+.auth-field input{
+  width:100%;height:48px;padding:0 15px;
+  border:0;border-radius:12px;
+  background:rgba(255,255,255,.78);
+  font-size:14.5px;font-weight:550;color:var(--ink);
+  outline:none;
+  box-shadow:inset 0 1px 2px rgba(16,24,40,.025);
+  transition:background-color .22s ease,box-shadow .22s ease;
+}
+/* 伪元素绘制 1.5px 边框，避免用标签底色去盖线 */
+.auth-field::before{
+  content:"";position:absolute;inset:0;z-index:1;
+  border:1.5px solid rgba(16,24,40,.16);
+  border-radius:12px;
+  pointer-events:none;
+  transition:border-color .22s ease;
+}
+.auth-field:hover::before{border-color:rgba(47,107,230,.32)}
+.auth-field input:focus{background:#fff}
+.auth-field:focus-within::before{border-color:var(--brand)}
+/* 聚焦光晕 */
+.auth-field::after{
+  content:"";position:absolute;inset:0;z-index:0;
+  border-radius:12px;pointer-events:none;
+  opacity:0;box-shadow:0 0 0 4px rgba(47,107,230,.10);
+  transition:opacity .22s ease;
+}
+.auth-field:focus-within::after{opacity:1}
+.auth-field input:-webkit-autofill{
+  -webkit-text-fill-color:var(--ink);
+  -webkit-box-shadow:0 0 0 100px #fff inset;
+  transition:background-color 9999s ease-out;
+}
+/* 上浮时在上边框挖出与标签等宽的透明缺口（两层 mask 取并集，仅去掉顶部那一段线） */
+.auth-field.is-float::before{
+  --cut-start:10px;
+  --cut-end:calc(15px + var(--label-w));
+  -webkit-mask-image:
+    linear-gradient(90deg,#000 0,#000 var(--cut-start),transparent var(--cut-start),transparent var(--cut-end),#000 var(--cut-end)),
+    linear-gradient(180deg,transparent 0,transparent 2px,#000 2px);
+  -webkit-mask-composite:source-over;
+  mask-image:
+    linear-gradient(90deg,#000 0,#000 var(--cut-start),transparent var(--cut-start),transparent var(--cut-end),#000 var(--cut-end)),
+    linear-gradient(180deg,transparent 0,transparent 2px,#000 2px);
+  mask-composite:add;
+}
+.auth-field>span{
+  position:absolute;left:13px;top:50%;z-index:2;
+  transform:translateY(-50%);
+  padding:0 2px;
+  font-size:14px;font-weight:550;color:var(--text-3);
+  background:transparent;
+  pointer-events:none;user-select:none;
+  transition:top .22s var(--ease),transform .22s var(--ease),font-size .22s var(--ease),color .22s var(--ease),letter-spacing .22s var(--ease);
+}
+/* 聚焦或已输入：标签上浮嵌入边框缺口，背景始终透明 */
+.auth-field.is-float>span{
+  top:0;transform:translateY(-50%);
+  font-size:11px;font-weight:700;letter-spacing:.02em;
+  color:#5B6880;
+}
+.auth-field:focus-within>span{color:var(--brand-600)}
+
+/* 密码显隐 */
+.auth-field--eye input{padding-right:48px}
+.auth-eye{
+  position:absolute;right:7px;top:50%;transform:translateY(-50%);
+  width:36px;height:36px;border-radius:9px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238A94A6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A9.5 9.5 0 0 1 12 5c5 0 9 4.5 9 7a11 11 0 0 1-2.2 2.8M6.2 6.2C4.2 7.6 3 9.6 3 12c0 2.5 4 7 9 7 1.6 0 3.1-.4 4.4-1.1'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:center;background-size:18px 18px;
+  transition:background-color .2s ease,opacity .2s ease;
+  opacity:.85;
+}
+.auth-eye:hover{background-color:rgba(16,24,40,.05);opacity:1}
+.auth-eye.is-show{
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232F6BE6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+}
+
+/* 验证码：与输入框同行 */
+.auth-captcha{display:flex;align-items:stretch;gap:10px;margin-top:14px}
+.auth-captcha .auth-field{flex:1;min-width:0;margin-top:0}
+.auth-captcha-btn{
+  position:relative;width:148px;height:48px;flex:none;
+  border-radius:12px;overflow:hidden;cursor:pointer;
+  background:#f2f5fb;
+  border:1.5px solid rgba(16,24,40,.16);
+  box-shadow:inset 0 1px 2px rgba(16,24,40,.025);
+  transition:border-color .2s ease,box-shadow .2s ease,transform .2s var(--ease);
+}
+.auth-captcha-btn:hover{border-color:var(--brand-300);box-shadow:0 4px 12px -4px rgba(47,107,230,.25)}
+.auth-captcha-btn:active{transform:scale(.97)}
+/* 完整等比显示验证码，避免裁切字符 */
+.auth-captcha-btn img{width:100%;height:100%;object-fit:contain;display:block}
+.auth-captcha-btn svg{
+  position:absolute;right:4px;bottom:4px;
+  width:18px;height:18px;padding:3px;border-radius:6px;
+  color:var(--brand-600);background:rgba(255,255,255,.92);
+  box-shadow:0 2px 6px rgba(16,24,40,.12);
+  opacity:.8;transition:opacity .2s ease,transform .3s var(--ease);
+}
+.auth-captcha-btn:hover svg{opacity:1;transform:rotate(90deg)}
+
+.auth-submit{
+  width:100%;height:46px;margin-top:20px;
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  border-radius:13px;border:0;
+  background:linear-gradient(135deg,var(--brand) 0%,#2452C4 100%);
+  color:#fff;font-size:15px;font-weight:700;letter-spacing:.02em;
+  box-shadow:0 14px 28px -10px rgba(47,107,230,.55),inset 0 1px 0 rgba(255,255,255,.28);
+}
+.auth-submit:hover{transform:translateY(-2px);box-shadow:0 18px 34px -10px rgba(47,107,230,.62)}
+.auth-submit svg{width:17px;height:17px;transition:transform .25s var(--ease)}
+.auth-submit:hover svg{transform:translateX(3px)}
+.auth-submit:disabled{opacity:.65;cursor:default;transform:none}
+
+.auth-switch{
+  margin-top:14px;padding-top:12px;text-align:center;
+  border-top:1px solid rgba(16,24,40,.07);
+  font-size:13px;color:var(--text-3);
+}
+.auth-switch a{color:var(--brand);font-weight:700;margin-left:2px}
+.auth-switch a:hover{color:var(--brand-600)}
+
+/* 轻提示 */
+.toast{
+  position:fixed;left:50%;top:28px;z-index:300;
+  transform:translate(-50%,-16px);
+  padding:11px 20px;border-radius:12px;
+  background:rgba(10,15,26,.88);
+  border:1px solid rgba(255,255,255,.12);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  box-shadow:0 18px 40px -16px rgba(10,15,26,.5);
+  color:#fff;font-size:13.5px;font-weight:600;
+  white-space:nowrap;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .25s ease,transform .25s var(--ease),visibility .25s ease;
+}
+.toast.show{opacity:1;visibility:visible;transform:translate(-50%,0)}
+
+/* 落地页横向跑马灯：悬停暂停，避免观感突兀 */
+.strip:hover .strip__row{animation-play-state:paused}
+
+@media (max-width:640px){
+  .auth-dialog{padding:24px 20px 20px;border-radius:20px}
+  .auth-captcha-btn{width:132px}
+}
+@media (prefers-reduced-motion:reduce){
+  .auth-modal,.auth-dialog,.toast,.auth-field>span,.strip__row{transition-duration:.001ms!important;animation-duration:.001ms!important}
+}

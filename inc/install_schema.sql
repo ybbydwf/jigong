@@ -1,5 +1,5 @@
 -- 记工 H5 建表脚本（安装程序自动执行）
--- 与 jigong123 当前数据库结构一致：13 张表，含共享、记工待确认、成员报名
+-- 与 jigong123 当前数据库结构一致：14 张表，含共享、记工待确认、成员报名、站点设置
 
 CREATE TABLE IF NOT EXISTS `users` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
@@ -117,6 +117,16 @@ CREATE TABLE IF NOT EXISTS `record_expenses` (
   KEY `idx_record` (`record_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='记工其他费用';
 
+CREATE TABLE IF NOT EXISTS `record_fee_tags` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `user_id` int(10) unsigned NOT NULL DEFAULT '0' COMMENT '所属注册用户id',
+  `title` varchar(30) NOT NULL DEFAULT '' COMMENT '费用项目',
+  `amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '金额（每人）',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_title` (`user_id`, `title`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='记工常用费用标签';
+
 CREATE TABLE IF NOT EXISTS `payments` (
   `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
   `user_id` int(10) unsigned NOT NULL DEFAULT '0',
@@ -207,3 +217,9 @@ CREATE TABLE IF NOT EXISTS `member_applications` (
   PRIMARY KEY (`id`),
   KEY `idx_user_status` (`user_id`,`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='成员报名待确认';
+
+CREATE TABLE IF NOT EXISTS `app_settings` (
+  `k` varchar(64) NOT NULL COMMENT '设置键',
+  `v` text COMMENT '设置值',
+  PRIMARY KEY (`k`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='站点设置';

@@ -68,4 +68,4 @@ page_head(array('title' => '付款', 'back' => 'index.php', 'page' => 'payment')
   </div>
 </div>
 <?php
-page_end(array('js' => array('stat.js?v=4')));
+page_end(array('js' => array('stat.js?v=7')));

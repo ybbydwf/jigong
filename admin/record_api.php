@@ -118,6 +118,47 @@ function record_fee_map($uid, $ids)
     return $map;
 }
 
+/* 常用费用标签：永久保存，手动删除 */
+if ($action === 'fee_tags') {
+    $stmt = $pdo->prepare('SELECT id, title, amount FROM record_fee_tags WHERE user_id = :uid ORDER BY id DESC LIMIT 50');
+    $stmt->execute(array(':uid' => $uid));
+    $list = array();
+    foreach ($stmt->fetchAll() as $row) {
+        $list[] = array('id' => (int)$row['id'], 'title' => (string)$row['title'], 'amount' => (float)$row['amount']);
+    }
+    json_out(0, 'ok', $list);
+}
+
+if ($action === 'fee_tag_add') {
+    $title = isset($input['title']) ? trim($input['title']) : '';
+    $amount = isset($input['amount']) ? (float)$input['amount'] : 0;
+    if ($title === '') { json_out(1, '请输入费用项目'); }
+    if (mb_strlen($title) > 30) { $title = mb_substr($title, 0, 30); }
+    if ($amount <= 0) { json_out(1, '请输入正确的金额'); }
+    $amount = round($amount, 2);
+
+    $stmt = $pdo->prepare('SELECT id FROM record_fee_tags WHERE user_id = :uid AND title = :t LIMIT 1');
+    $stmt->execute(array(':uid' => $uid, ':t' => $title));
+    $id = (int)$stmt->fetchColumn();
+    if ($id > 0) {
+        $stmt = $pdo->prepare('UPDATE record_fee_tags SET amount = :a WHERE id = :id AND user_id = :uid');
+        $stmt->execute(array(':a' => $amount, ':id' => $id, ':uid' => $uid));
+    } else {
+        $stmt = $pdo->prepare('INSERT INTO record_fee_tags (user_id, title, amount) VALUES (:uid, :t, :a)');
+        $stmt->execute(array(':uid' => $uid, ':t' => $title, ':a' => $amount));
+        $id = (int)$pdo->lastInsertId();
+    }
+    json_out(0, 'ok', array('id' => $id, 'title' => $title, 'amount' => $amount));
+}
+
+if ($action === 'fee_tag_delete') {
+    $id = isset($input['id']) ? (int)$input['id'] : (isset($_GET['id']) ? (int)$_GET['id'] : 0);
+    if ($id <= 0) { json_out(1, '参数错误'); }
+    $stmt = $pdo->prepare('DELETE FROM record_fee_tags WHERE id = :id AND user_id = :uid');
+    $stmt->execute(array(':id' => $id, ':uid' => $uid));
+    json_out(0, '已删除');
+}
+
 if ($action === 'save') {
     $projectId = isset($input['project_id']) ? (int)$input['project_id'] : 0;
     $dates = isset($input['dates']) && is_array($input['dates']) ? $input['dates'] : array();

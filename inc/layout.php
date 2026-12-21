@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/db.php';
+require_once __DIR__ . '/theme.php';
 
 /**
  * 输出页面头部（PC 工作台外壳）
@@ -40,6 +41,7 @@ function page_head($opt = array())
         'members' => 'members', 'memberEdit' => 'members',
         'wage' => 'wage', 'wageSetting' => 'wage',
         'share' => 'share',
+        'theme' => 'theme',
         'message' => 'message',
         'mine' => 'mine', 'profileEdit' => 'mine'
     );
@@ -55,10 +57,12 @@ function page_head($opt = array())
 <meta name="theme-color" content="#111827">
 <title><?php echo h($title); ?> · <?php echo h(SITE_NAME); ?></title>
 <link rel="stylesheet" href="css/base.css?v=3">
-<link rel="stylesheet" href="css/pages.css?v=64">
+<link rel="stylesheet" href="css/pages.css?v=73">
 <?php foreach ($css as $c): ?>
 <link rel="stylesheet" href="css/<?php echo h($c); ?>">
 <?php endforeach; ?>
+<?php // 主题样式放在最后，仅覆盖外观，不影响任何功能 ?>
+<link rel="stylesheet" href="<?php echo h(theme_css_url()); ?>">
 </head>
 <body class="<?php echo h($body); ?>" data-page="<?php echo h($page); ?>">
 <?php if (!$bare): ?>
@@ -89,6 +93,7 @@ function page_head($opt = array())
       <?php echo side_item('archive', '归档人员', 'archive.php', 'users', $active); ?>
       <?php echo side_item('wage', '工资管理', 'wage.php', 'coin', $active); ?>
       <?php echo side_item('share', '共享管理', 'share.php', 'link', $active); ?>
+      <?php echo side_item('theme', '主题设置', 'theme.php', 'palette', $active); ?>
 
       <p class="side-caption">账户</p>
       <?php echo side_item('message', '消息中心', 'message.php', 'bell', $active); ?>
@@ -195,6 +200,7 @@ function side_icon($name)
         'users' => '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-5 6-5s6 1.7 6 5"/><path d="M16 5.5a3 3 0 0 1 0 5.5M18 15c2 .8 3 2.2 3 5"/>',
         'coin' => '<circle cx="12" cy="12" r="9"/><path d="m8.5 8 3.5 4 3.5-4M8.5 13h7M8.5 16h7"/>',
         'link' => '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/>',
+        'palette' => '<path d="M12 3a9 9 0 1 0 0 18h1.5a2 2 0 0 0 0-4H13a2 2 0 0 1 0-4h4a4 4 0 0 0 4-4c0-3.3-4-6-9-6z"/><circle cx="8" cy="9" r="1"/><circle cx="12" cy="7" r="1"/><circle cx="16" cy="9" r="1"/>',
         'bell' => '<path d="M18 15V10a6 6 0 0 0-12 0v5l-2 3h16l-2-3z"/><path d="M10 21h4"/>',
         'user' => '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/>'
     );

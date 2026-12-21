@@ -495,12 +495,22 @@
         idx = result.length - 1
       }
       const g = result[idx]
-      g.rows.push(r)
       g.earn += r.earn
       g.paid += r.paid
       g.unpaid += r.unpaid
+      // 已付清的明细不展示，但仍计入分组工钱/已付合计
+      if (r.unpaid > 0.005) {
+        g.rows.push(r)
+      }
     }
-    groups.value = result
+    // 已付清（未付为 0）的人员/项目不在付款页展示，仅隐藏不删除数据
+    const shown: PayGroup[] = []
+    for (let n = 0; n < result.length; n++) {
+      if (result[n].unpaid > 0.005) {
+        shown.push(result[n])
+      }
+    }
+    groups.value = shown
   }
 
   function loadTree() {

@@ -1,0 +1,27 @@
+/* 海洋蓝示例主题：只覆盖 CSS 变量与装饰，不改任何页面结构 */
+:root {
+  --brand: #0e8f9e;
+  --brand-deep: #0a6f7c;
+  --brand-soft: #e6f7f8;
+  --brand-line: #c5e9ec;
+
+  --accent: #f0a92c;
+  --accent-soft: #fff4e2;
+
+  --canvas: #eef5f7;
+  --surface-2: #f4fafb;
+
+  --side: #0b2a3a;
+  --side-deep: #071d29;
+}
+
+/* 主题自带图片素材：路径相对于本 theme.css */
+.sidebar {
+  background-image: url(images/side.svg);
+  background-repeat: repeat;
+  background-size: 220px 220px;
+}
+
+.brand-mark {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .08);
+}

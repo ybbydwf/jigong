@@ -63,12 +63,17 @@
         if (!matchKeyword(r)) { return; }
         var key = by === 'project' ? ('p' + r.project_id) : ('m' + r.member_id);
         if (!map[key]) {
-          map[key] = { key: key, name: by === 'project' ? r.project_name : r.member_name, rows: [] };
+          map[key] = { key: key, name: by === 'project' ? r.project_name : r.member_name, rows: [], earn: 0, paid: 0, unpaid: 0 };
           groups.push(map[key]);
         }
-        map[key].rows.push(r);
+        var g = map[key];
+        g.rows.push(r);
+        g.earn += r.earn;
+        g.paid += r.paid;
+        g.unpaid += r.unpaid;
       });
-      return groups;
+      // 已付清（未付为 0）的人员/项目不在付款页展示，仅隐藏不删除数据
+      return groups.filter(function (g) { return g.unpaid > 0.005; });
     }
 
     function renderTree() {
@@ -81,32 +86,25 @@
       }
       $('payEmpty').style.display = 'none';
       $('payList').innerHTML = groups.map(function (g) {
-        var earn = 0, paid = 0, unpaid = 0;
-        g.rows.forEach(function (r) { earn += r.earn; paid += r.paid; unpaid += r.unpaid; });
         var open = !!expanded[g.key];
         var html = '<div class="pay-group">' +
           '<div class="pay-group-head" data-toggle="' + g.key + '">' +
             '<div class="g-main"><div class="g-name">' + escapeHtml(g.name) + '</div>' +
-            '<div class="g-sub">工钱 ' + money(earn) + ' · 已付 ' + money(paid) + '</div></div>' +
-            '<div class="g-right">' + money(unpaid) + '<small>未付</small></div>' +
+            '<div class="g-sub">工钱 ' + money(g.earn) + ' · 已付 ' + money(g.paid) + '</div></div>' +
+            '<div class="g-right">' + money(g.unpaid) + '<small>未付</small></div>' +
             '<span class="g-arrow">' + (open ? '▴' : '▾') + '</span>' +
           '</div>';
         if (open) {
           g.rows.forEach(function (r) {
+            // 已付清的明细同样不展示
+            if (r.unpaid <= 0.005) { return; }
             var childName = by === 'project' ? r.member_name : r.project_name;
-            var tail = '';
-            if (r.unpaid > 0.005) {
-              tail = '<div class="pay-btns">' +
-                '<button type="button" data-partial="1" data-member="' + r.member_id + '" data-project="' + r.project_id +
-                  '" data-name="' + escapeHtml(r.member_name) + '" data-pname="' + escapeHtml(r.project_name) + '" data-unpaid="' + r.unpaid + '">部分付/借支</button>' +
-                '<button type="button" class="solid" data-full="1" data-member="' + r.member_id + '" data-project="' + r.project_id +
-                  '" data-name="' + escapeHtml(r.member_name) + '" data-pname="' + escapeHtml(r.project_name) + '" data-unpaid="' + r.unpaid + '">全结清</button>' +
-              '</div>';
-            } else if (r.unpaid < -0.005) {
-              tail = '<div class="c-paid over">多付 ' + money(-r.unpaid) + '</div>';
-            } else {
-              tail = '<div class="c-paid">已结清</div>';
-            }
+            var tail = '<div class="pay-btns">' +
+              '<button type="button" data-partial="1" data-member="' + r.member_id + '" data-project="' + r.project_id +
+                '" data-name="' + escapeHtml(r.member_name) + '" data-pname="' + escapeHtml(r.project_name) + '" data-unpaid="' + r.unpaid + '">部分付/借支</button>' +
+              '<button type="button" class="solid" data-full="1" data-member="' + r.member_id + '" data-project="' + r.project_id +
+                '" data-name="' + escapeHtml(r.member_name) + '" data-pname="' + escapeHtml(r.project_name) + '" data-unpaid="' + r.unpaid + '">全结清</button>' +
+            '</div>';
             html += '<div class="pay-child">' +
               '<div class="c-main"><div class="c-name">' + escapeHtml(childName) + '</div>' +
               '<div class="c-sub">工钱 ' + money(r.earn) + ' · 已付 ' + money(r.paid) + ' · 未付 ' + money(r.unpaid) + '</div></div>' +

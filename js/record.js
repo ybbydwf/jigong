@@ -375,34 +375,89 @@
     inputCb = null;
   });
 
-  /* ---------- 其他费用 ---------- */
-  $('btnAddFee').addEventListener('click', function () {
-    state.expenses.push({ title: '', amount: '' });
-    renderFees();
-    var inputs = document.querySelectorAll('.fee-title');
-    if (inputs.length) { inputs[inputs.length - 1].focus(); }
-  });
+  /* ---------- 其他费用（标签 + 弹窗常用标签） ---------- */
+  var feeTags = [];        // 永久保存的常用费用标签
+  var feeTagsLoaded = false;
 
   function renderFees() {
-    var html = '';
-    state.expenses.forEach(function (fee, i) {
-      html += '<div class="fee-item" data-index="' + i + '">' +
-        '<input class="fee-title js-field" type="text" maxlength="20" placeholder="费用名称" value="' + escapeHtml(fee.title) + '">' +
-        '<input class="fee-amount js-field" type="number" min="0" step="0.01" placeholder="0.00" value="' + escapeHtml(fee.amount) + '">' +
-        '<button class="fee-del" type="button" data-del="' + i + '">&times;</button>' +
-        '</div>';
-    });
-    $('feeList').innerHTML = html;
+    $('feeList').innerHTML = state.expenses.map(function (fee, i) {
+      return '<span class="fee-tag">' + escapeHtml(fee.title || '未命名') +
+        '<button class="fee-tag-del" type="button" data-del="' + i + '" aria-label="删除">&times;</button></span>';
+    }).join('');
     updateTotal();
   }
 
-  $('feeList').addEventListener('input', function (e) {
-    var item = e.target.closest('.fee-item');
-    if (!item) { return; }
-    var i = Number(item.getAttribute('data-index'));
-    if (e.target.classList.contains('fee-title')) { state.expenses[i].title = e.target.value; }
-    if (e.target.classList.contains('fee-amount')) { state.expenses[i].amount = e.target.value; }
-    updateTotal();
+  function renderFeeTags() {
+    $('feeTagList').innerHTML = feeTags.map(function (t, i) {
+      return '<span class="fee-preset" data-tag="' + i + '">' + escapeHtml(t.title) +
+        '<button class="fee-preset-del" type="button" data-tag-del="' + i + '" aria-label="删除">&times;</button></span>';
+    }).join('');
+    $('feeTagEmpty').style.display = feeTags.length ? 'none' : '';
+  }
+
+  function loadFeeTags() {
+    apiGet('admin/record_api.php?action=fee_tags').then(function (res) {
+      if (res.code !== 0 || !res.data) { return; }
+      feeTags = res.data.map(function (t) {
+        return { id: Number(t.id) || 0, title: String(t.title), amount: Number(t.amount) || 0 };
+      });
+      feeTagsLoaded = true;
+      renderFeeTags();
+    }).catch(function () {});
+  }
+
+  /* 加入本次费用（同名不重复） */
+  function addExpense(title, amount) {
+    for (var i = 0; i < state.expenses.length; i++) {
+      if (state.expenses[i].title === title) {
+        toast('「' + title + '」已添加');
+        return false;
+      }
+    }
+    state.expenses.push({ title: title, amount: amount });
+    renderFees();
+    return true;
+  }
+
+  /* 保存为永久标签（同名更新金额），并同步弹窗列表 */
+  function saveFeeTag(title, amount) {
+    apiPost('admin/record_api.php?action=fee_tag_add', { title: title, amount: amount }).then(function (res) {
+      if (res.code !== 0 || !res.data) { return; }
+      var tag = { id: Number(res.data.id) || 0, title: String(res.data.title), amount: Number(res.data.amount) || 0 };
+      var list = [tag];
+      feeTags.forEach(function (t) { if (t.title !== tag.title) { list.push(t); } });
+      feeTags = list;
+      feeTagsLoaded = true;
+      renderFeeTags();
+    }).catch(function () {});
+  }
+
+  $('btnAddFee').addEventListener('click', function () {
+    $('feeTitleInput').value = '';
+    $('feeAmountInput').value = '';
+    renderFeeTags();
+    if (!feeTagsLoaded) { loadFeeTags(); }
+    openSheet('sheetFee');
+    setTimeout(function () { $('feeTitleInput').focus(); }, 100);
+  });
+
+  function confirmFee() {
+    var title = $('feeTitleInput').value.trim();
+    var amount = parseFloat($('feeAmountInput').value);
+    if (!title) { toast('请输入费用项目'); $('feeTitleInput').focus(); return; }
+    if (isNaN(amount) || amount <= 0) { toast('请输入正确的金额'); $('feeAmountInput').focus(); return; }
+    amount = Math.round(amount * 100) / 100;
+    $('feeTitleInput').value = '';
+    $('feeAmountInput').value = '';
+    closeSheet('sheetFee');
+    addExpense(title, amount);
+    saveFeeTag(title, amount);
+  }
+
+  $('btnFeeOk').addEventListener('click', confirmFee);
+
+  $('sheetFee').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); confirmFee(); }
   });
 
   $('feeList').addEventListener('click', function (e) {
@@ -410,6 +465,27 @@
     if (!del) { return; }
     state.expenses.splice(Number(del.getAttribute('data-del')), 1);
     renderFees();
+  });
+
+  /* 弹窗内标签：点标签把项目+金额加入本次费用；点叉永久删除该标签 */
+  $('feeTagList').addEventListener('click', function (e) {
+    var del = e.target.closest('[data-tag-del]');
+    if (del) {
+      var tag = feeTags[Number(del.getAttribute('data-tag-del'))];
+      if (!tag) { return; }
+      apiPost('admin/record_api.php?action=fee_tag_delete', { id: tag.id }).then(function (res) {
+        if (res.code !== 0) { toast(res.msg || '删除失败'); return; }
+        feeTags = feeTags.filter(function (x) { return x.id !== tag.id; });
+        renderFeeTags();
+        toast('标签已删除');
+      }).catch(function () { toast('网络异常'); });
+      return;
+    }
+    var chip = e.target.closest('[data-tag]');
+    if (!chip) { return; }
+    var t = feeTags[Number(chip.getAttribute('data-tag'))];
+    if (!t) { return; }
+    if (addExpense(t.title, t.amount)) { closeSheet('sheetFee'); }
   });
 
   /* ---------- 合计 ---------- */
@@ -466,7 +542,9 @@
     state.type = tab.getAttribute('data-type');
     Array.prototype.forEach.call($('typeTabs').children, function (b) { b.classList.remove('active'); });
     tab.classList.add('active');
-    $('pointSection').style.display = state.type === 'point' ? '' : 'none';
+    var isPoint = state.type === 'point';
+    $('attRow').style.display = isPoint ? '' : 'none';
+    $('otRow').style.display = isPoint ? '' : 'none';
     $('hourSection').style.display = state.type === 'hour' ? '' : 'none';
     $('pieceSection').style.display = state.type === 'piece' ? '' : 'none';
     $('shortSection').style.display = state.type === 'short' ? '' : 'none';

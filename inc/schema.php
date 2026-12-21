@@ -20,6 +20,28 @@ function ensure_schema()
 {
     $pdo = db();
 
+    // ---------- 站点设置（键值，当前用于网页端主题） ----------
+    if (!table_exists('app_settings')) {
+        $pdo->exec("CREATE TABLE `app_settings` (
+            `k` VARCHAR(64) NOT NULL,
+            `v` TEXT NULL,
+            PRIMARY KEY (`k`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='站点设置'");
+    }
+
+    // ---------- 记工费用：常用费用标签（永久保存，手动删除） ----------
+    if (!table_exists('record_fee_tags')) {
+        $pdo->exec("CREATE TABLE `record_fee_tags` (
+            `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+            `user_id` INT UNSIGNED NOT NULL DEFAULT 0,
+            `title` VARCHAR(30) NOT NULL DEFAULT '',
+            `amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uk_user_title` (`user_id`, `title`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='记工常用费用标签'");
+    }
+
     // ---------- 付款记录 ----------
     if (!table_exists('payments')) {
         $pdo->exec("CREATE TABLE `payments` (

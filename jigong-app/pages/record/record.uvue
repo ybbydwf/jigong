@@ -97,9 +97,18 @@
             <view class="opt" :class="overtime == 0 ? 'opt-active' : ''" @tap="setOvertime(0)">
               <text :class="overtime == 0 ? 'opt-text-active' : 'opt-text'">无</text>
             </view>
-            <view class="opt" :class="overtime > 0 ? 'opt-active' : ''" @tap="openOtDialog">
-              <text :class="overtime > 0 ? 'opt-text-active' : 'opt-text'">
-                {{ overtime > 0 ? numText(overtime) + 'h' : '自定义' }}
+            <view class="opt" :class="overtime == 2 ? 'opt-active' : ''" @tap="setOvertime(2)">
+              <text :class="overtime == 2 ? 'opt-text-active' : 'opt-text'">2小时</text>
+            </view>
+            <view class="opt" :class="overtime == 4 ? 'opt-active' : ''" @tap="setOvertime(4)">
+              <text :class="overtime == 4 ? 'opt-text-active' : 'opt-text'">4小时</text>
+            </view>
+            <view class="opt" :class="overtime == 6 ? 'opt-active' : ''" @tap="setOvertime(6)">
+              <text :class="overtime == 6 ? 'opt-text-active' : 'opt-text'">6小时</text>
+            </view>
+            <view class="opt" :class="otCustomActive ? 'opt-active' : ''" @tap="openOtDialog">
+              <text :class="otCustomActive ? 'opt-text-active' : 'opt-text'">
+                {{ otCustomActive ? numText(overtime) + 'h' : '自定义' }}
               </text>
             </view>
           </view>
@@ -141,23 +150,17 @@
         <view class="card card-pad">
           <view class="block-head">
             <text class="block-title">其他费用</text>
-            <view class="add-fee" @tap="addExpense">
+            <view class="add-fee" @tap="openFeeSheet">
               <text class="add-fee-text">+ 添加</text>
             </view>
           </view>
-          <view class="fee-row" v-for="(fee, index) in expenses" :key="index">
-            <input class="fee-title" v-model="fee.title" type="text" placeholder="费用名称"
-              placeholder-class="input-ph" confirm-type="next" :focus="isFocus(feeKey(index, 'ft'))"
-              @confirm="nextFocus(feeKey(index, 'ft'))" />
-            <input class="fee-amount" v-model="fee.amount" type="digit" placeholder="金额"
-              placeholder-class="input-ph" confirm-type="next" :focus="isFocus(feeKey(index, 'fa'))"
-              @confirm="nextFocus(feeKey(index, 'fa'))" />
-            <view class="fee-del" @tap="removeExpense(index)">
-              <text class="fee-del-text">×</text>
+          <view class="fee-tags">
+            <view class="fee-tag" v-for="(fee, index) in expenses" :key="index">
+              <text class="fee-tag-text">{{ fee.title }}</text>
+              <view class="fee-tag-del" @tap="removeExpense(index)">
+                <text class="fee-tag-del-text">×</text>
+              </view>
             </view>
-          </view>
-          <view v-if="expenses.length == 0" class="chips-empty">
-            <text class="empty-text">如有生活费、车费等可在此添加</text>
           </view>
         </view>
 
@@ -233,6 +236,33 @@
           </view>
           <view class="dlg-btn dlg-btn-primary" @tap="confirmDialog">
             <text class="dlg-btn-text dlg-btn-text-white">确定</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view v-if="feeSheetVisible" class="mask" @tap="closeFeeSheet">
+      <view class="dialog" @tap.stop="noop">
+        <text class="dialog-title">添加费用</text>
+        <view class="fee-tags fee-tags-dialog">
+          <view class="fee-preset" v-for="(tag, ti) in feeTags" :key="ti" @tap="tapTag(ti)">
+            <text class="fee-preset-text">{{ tag.title }}</text>
+            <view class="fee-preset-del" @tap.stop="deleteTag(ti)">
+              <text class="fee-preset-del-text">×</text>
+            </view>
+          </view>
+        </view>
+        <text v-if="feeTags.length == 0" class="fee-tag-empty">暂无常用费用，添加后会自动保存</text>
+        <input class="dialog-input" v-model="feeTitle" type="text" :focus="feeSheetVisible"
+          placeholder="费用项目，如 餐费" placeholder-class="input-ph" confirm-type="next" />
+        <input class="dialog-input dialog-input-gap" v-model="feeAmount" type="digit"
+          placeholder="金额（每人）" placeholder-class="input-ph" confirm-type="done" @confirm="confirmFee" />
+        <view class="dialog-actions">
+          <view class="dlg-btn" @tap="closeFeeSheet">
+            <text class="dlg-btn-text">取消</text>
+          </view>
+          <view class="dlg-btn dlg-btn-primary" @tap="confirmFee">
+            <text class="dlg-btn-text dlg-btn-text-white">添加</text>
           </view>
         </view>
       </view>
@@ -318,6 +348,12 @@
     amount: string = ''
   }
 
+  class FeeTag {
+    id: number = 0
+    title: string = ''
+    amount: string = ''
+  }
+
   const MEMBER_PAGE_SIZE = 20
   const projects = ref<Project[]>([])
   const members = ref<Member[]>([])
@@ -352,6 +388,11 @@
   const saving = ref(false)
   const toastVisible = ref(false)
   const toastText = ref('')
+  const feeTags = ref<FeeTag[]>([])
+  const feeTagsLoaded = ref(false)
+  const feeSheetVisible = ref(false)
+  const feeTitle = ref('')
+  const feeAmount = ref('')
 
   const selectedCount = computed<number>(() => {
     let n = 0
@@ -390,6 +431,12 @@
       return dates.value[0]
     }
     return dates.value.length + ' 天'
+  })
+
+  // 加班自定义：不在 0/2/4/6 这几个预设里才算自定义
+  const otCustomActive = computed<boolean>(() => {
+    const v = overtime.value
+    return v > 0 && v != 2 && v != 4 && v != 6
   })
 
   class CalCell {
@@ -682,6 +729,7 @@
 
   onLoad((options) => {
     loadProjects()
+    loadFeeTags()
   })
 
   function reloadProjectData(pid: number) {
@@ -1035,27 +1083,157 @@
     })
   }
 
-  function addExpense() {
+  function openFeeSheet() {
+    feeTitle.value = ''
+    feeAmount.value = ''
+    feeSheetVisible.value = true
+    if (!feeTagsLoaded.value) {
+      loadFeeTags()
+    }
+  }
+
+  function closeFeeSheet() {
+    feeSheetVisible.value = false
+  }
+
+  // 常用费用标签：永久保存，手动删除
+  function loadFeeTags() {
+    apiGet('/admin/record_api.php?action=fee_tags', null, (body) => {
+      if (!checkAuth(body)) {
+        return
+      }
+      if (jNum(body, 'code') != 0) {
+        return
+      }
+      const arr = jArr(body, 'data')
+      const list: FeeTag[] = []
+      for (let i = 0; i < arr.length; i++) {
+        const o = arr[i]
+        const t = new FeeTag()
+        t.id = jNum(o, 'id')
+        t.title = jStr(o, 'title')
+        t.amount = jNum(o, 'amount').toString()
+        if (t.title != '') {
+          list.push(t)
+        }
+      }
+      feeTags.value = list
+      feeTagsLoaded.value = true
+    }, (msg) => {
+    })
+  }
+
+  function hasExpense(title: string): boolean {
+    for (let i = 0; i < expenses.value.length; i++) {
+      if (expenses.value[i].title == title) {
+        return true
+      }
+    }
+    return false
+  }
+
+  function pushExpense(title: string, amount: string): boolean {
+    if (hasExpense(title)) {
+      showToast('「' + title + '」已添加')
+      return false
+    }
     const ex = new Expense()
-    ex.title = ''
-    ex.amount = ''
+    ex.title = title
+    ex.amount = amount
     expenses.value.push(ex)
-    const idx = expenses.value.length - 1
-    setTimeout(() => {
-      focusKey.value = 'ft' + idx.toString()
-    }, 150)
+    return true
+  }
+
+  // 保存为永久标签（同名更新金额）
+  function saveFeeTag(title: string, amount: string) {
+    const params: UTSJSONObject = { title: title, amount: amount }
+    apiPost('/admin/record_api.php?action=fee_tag_add', params, (body) => {
+      if (!checkAuth(body)) {
+        return
+      }
+      if (jNum(body, 'code') != 0) {
+        return
+      }
+      const data = jObj(body, 'data')
+      if (data == null) {
+        return
+      }
+      const t = new FeeTag()
+      t.id = jNum(data, 'id')
+      t.title = jStr(data, 'title')
+      t.amount = jNum(data, 'amount').toString()
+      const list: FeeTag[] = []
+      list.push(t)
+      for (let i = 0; i < feeTags.value.length; i++) {
+        if (feeTags.value[i].title != t.title) {
+          list.push(feeTags.value[i])
+        }
+      }
+      feeTags.value = list
+      feeTagsLoaded.value = true
+    }, (msg) => {
+    })
+  }
+
+  function confirmFee() {
+    const title = feeTitle.value.trim()
+    const amount = toNum(feeAmount.value)
+    if (title == '') {
+      showToast('请输入费用项目')
+      return
+    }
+    if (amount <= 0) {
+      showToast('请输入正确的金额')
+      return
+    }
+    feeTitle.value = ''
+    feeAmount.value = ''
+    feeSheetVisible.value = false
+    pushExpense(title, amount.toString())
+    saveFeeTag(title, amount.toString())
+  }
+
+  // 点标签：把项目+金额加入本次费用
+  function tapTag(index: number) {
+    if (index < 0 || index >= feeTags.value.length) {
+      return
+    }
+    const t = feeTags.value[index]
+    if (pushExpense(t.title, t.amount)) {
+      feeSheetVisible.value = false
+    }
+  }
+
+  // 点叉：永久删除标签
+  function deleteTag(index: number) {
+    if (index < 0 || index >= feeTags.value.length) {
+      return
+    }
+    const t = feeTags.value[index]
+    const params: UTSJSONObject = { id: t.id }
+    apiPost('/admin/record_api.php?action=fee_tag_delete', params, (body) => {
+      if (!checkAuth(body)) {
+        return
+      }
+      if (jNum(body, 'code') != 0) {
+        showToast(jStr(body, 'msg'))
+        return
+      }
+      const list: FeeTag[] = []
+      for (let i = 0; i < feeTags.value.length; i++) {
+        if (feeTags.value[i].id != t.id) {
+          list.push(feeTags.value[i])
+        }
+      }
+      feeTags.value = list
+      showToast('标签已删除')
+    }, (msg) => {
+      showToast(msg)
+    })
   }
 
   function removeExpense(index: number) {
     expenses.value.splice(index, 1)
-  }
-
-  function feeKey(index: number, prefix: string): string {
-    return prefix + index.toString()
-  }
-
-  function isFocus(key: string): boolean {
-    return focusKey.value == key
   }
 
   function focusOrder(): string[] {
@@ -1068,10 +1246,6 @@
       order.push('hours')
     } else if (workType.value == 'short') {
       order.push('sw')
-    }
-    for (let i = 0; i < expenses.value.length; i++) {
-      order.push('ft' + i.toString())
-      order.push('fa' + i.toString())
     }
     order.push('remark')
     return order
@@ -1449,44 +1623,86 @@
     font-size: 26rpx;
   }
 
-  .fee-row {
+  .fee-tags {
     margin-top: 16rpx;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .fee-tag {
+    margin: 0 14rpx 14rpx 0;
+    padding: 10rpx 8rpx 10rpx 20rpx;
+    border-radius: 999rpx;
+    background-color: #eaf1ff;
     display: flex;
     flex-direction: row;
     align-items: center;
   }
 
-  .fee-title {
-    flex: 2;
-    height: 80rpx;
-    border-radius: 12rpx;
-    background-color: #f7f8fa;
-    padding: 0 18rpx;
+  .fee-tag-text {
     font-size: 26rpx;
+    color: #2f6be6;
   }
 
-  .fee-amount {
-    flex: 1;
-    height: 80rpx;
-    margin-left: 14rpx;
-    border-radius: 12rpx;
-    background-color: #f7f8fa;
-    padding: 0 18rpx;
-    font-size: 26rpx;
-  }
-
-  .fee-del {
-    width: 60rpx;
-    height: 60rpx;
-    margin-left: 8rpx;
+  .fee-tag-del {
+    width: 38rpx;
+    height: 38rpx;
+    margin-left: 6rpx;
+    border-radius: 19rpx;
+    background-color: #d9e4fb;
     display: flex;
     align-items: center;
     justify-content: center;
   }
 
-  .fee-del-text {
-    font-size: 36rpx;
-    color: #b0b0b6;
+  .fee-tag-del-text {
+    font-size: 26rpx;
+    line-height: 26rpx;
+    color: #2f6be6;
+  }
+
+  .fee-preset {
+    margin: 14rpx 14rpx 0 0;
+    padding: 10rpx 10rpx 10rpx 22rpx;
+    border-radius: 999rpx;
+    background-color: #f4f5f7;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .fee-preset-text {
+    font-size: 26rpx;
+    color: #5a6273;
+  }
+
+  .fee-preset-del {
+    width: 38rpx;
+    height: 38rpx;
+    margin-left: 8rpx;
+    border-radius: 19rpx;
+    background-color: #e6e7ea;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .fee-preset-del-text {
+    font-size: 26rpx;
+    line-height: 26rpx;
+    color: #7c8598;
+  }
+
+  .fee-tags-dialog {
+    margin-top: 10rpx;
+    max-height: 260rpx;
+  }
+
+  .fee-tag-empty {
+    margin-top: 10rpx;
+    font-size: 24rpx;
+    color: #b3b3ba;
   }
 
   .add-fee {
@@ -1664,6 +1880,10 @@
     background-color: #f7f8fa;
     padding: 0 22rpx;
     font-size: 28rpx;
+  }
+
+  .dialog-input-gap {
+    margin-top: 16rpx;
   }
 
   /* === member-tools === */

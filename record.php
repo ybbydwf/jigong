@@ -81,26 +81,6 @@ page_head(array('title' => '记一笔', 'back' => 'index.php', 'page' => 'record
   </button>
 </section>
 
-<section class="card form-fields rec-fields" id="pointSection">
-  <div class="field field-wide">
-    <span class="field-label">上班</span>
-    <div class="opt-grid" id="attGrid">
-      <button class="opt active" type="button" data-value="full">1个工</button>
-      <button class="opt" type="button" data-value="half_am">上午</button>
-      <button class="opt" type="button" data-value="half_pm">下午</button>
-      <button class="opt" type="button" data-value="rest">休息</button>
-      <button class="opt" type="button" data-value="custom">输入</button>
-    </div>
-  </div>
-  <div class="field field-wide">
-    <span class="field-label">加班</span>
-    <div class="opt-grid" id="otGrid">
-      <button class="opt active" type="button" data-hours="0">无</button>
-      <button class="opt" type="button" data-hours="custom">自定义</button>
-    </div>
-  </div>
-</section>
-
 <section class="card form-fields rec-fields" id="hourSection" style="display:none">
   <div class="field field-wide">
     <span class="field-label">工数</span>
@@ -118,17 +98,43 @@ page_head(array('title' => '记一笔', 'back' => 'index.php', 'page' => 'record
   <div class="field field-wide"><span class="field-label">每人工资</span><input class="js-field" type="number" id="shortWage" placeholder="元" min="0" step="0.01"></div>
 </section>
 
-<section class="card rec-extra">
-  <div class="rec-extra-head">
-    <span class="rec-extra-title">其他费用（每人）</span>
-    <button class="mini-btn" type="button" id="btnAddFee">+ 添加费用</button>
+<section class="card rec-att" id="pointSection">
+  <div class="rec-att-row" id="attRow">
+    <span class="rec-att-label">上班</span>
+    <div class="opt-grid" id="attGrid">
+      <button class="opt active" type="button" data-value="full">1个工</button>
+      <button class="opt" type="button" data-value="half_am">上午</button>
+      <button class="opt" type="button" data-value="half_pm">下午</button>
+      <button class="opt" type="button" data-value="rest">休息</button>
+      <button class="opt" type="button" data-value="custom">输入</button>
+    </div>
   </div>
-  <div id="feeList"></div>
+  <div class="rec-att-row" id="otRow">
+    <span class="rec-att-label">加班</span>
+    <div class="opt-grid" id="otGrid">
+      <button class="opt active" type="button" data-hours="0">无</button>
+      <button class="opt" type="button" data-hours="2">2小时</button>
+      <button class="opt" type="button" data-hours="4">4小时</button>
+      <button class="opt" type="button" data-hours="6">6小时</button>
+      <button class="opt" type="button" data-hours="custom">自定义</button>
+    </div>
+  </div>
+  <div class="rec-att-row rec-fee-row">
+    <span class="rec-att-label">费用</span>
+    <button class="rec-add-fee" type="button" id="btnAddFee">+ 添加费用</button>
+    <div class="fee-tags rec-fee-tags" id="feeList"></div>
+  </div>
   <div class="total-row">
-    <span class="rec-extra-title">合计</span>
+    <span class="rec-att-label">合计</span>
     <b class="total-value" id="totalText">0.0元</b>
   </div>
-  <textarea class="textarea js-field" id="remark" rows="2" placeholder="备注（200 字以内）" maxlength="200"></textarea>
+</section>
+
+<section class="card remark-card">
+  <fieldset class="rec-notch-field">
+    <legend class="rec-notch-legend">备注（200 字以内）</legend>
+    <textarea class="js-field" id="remark" rows="2" maxlength="200"></textarea>
+  </fieldset>
   <div class="remark-images" id="remarkImages"></div>
   <button class="add-img" type="button" id="btnAddImage">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 15l-4.5-4.5L9 18"/></svg>
@@ -217,6 +223,23 @@ page_head(array('title' => '记一笔', 'back' => 'index.php', 'page' => 'record
   </div>
 </div>
 
+<!-- 添加费用 -->
+<div class="mask" id="sheetFee">
+  <div class="dialog">
+    <div class="dialog-title">添加费用</div>
+    <div class="fee-tags fee-tags-dialog" id="feeTagList"></div>
+    <div class="fee-tag-empty" id="feeTagEmpty">暂无常用费用，添加后会自动保存</div>
+    <div class="fee-form">
+      <input class="fee-input" type="text" id="feeTitleInput" maxlength="20" placeholder="费用项目，如 餐费">
+      <input class="fee-input" type="number" id="feeAmountInput" min="0" step="0.01" placeholder="金额（每人）">
+    </div>
+    <div class="dialog-actions">
+      <button class="dlg-btn" type="button" data-close="sheetFee">取消</button>
+      <button class="dlg-btn primary" type="button" id="btnFeeOk">添加</button>
+    </div>
+  </div>
+</div>
+
 <script>window.RECORD_DATA = <?php echo json_encode($data, JSON_UNESCAPED_UNICODE); ?>;</script>
 <?php
-page_end(array('js' => array('record.js?v=8')));
+page_end(array('js' => array('record.js?v=12')));
